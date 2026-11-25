@@ -74,13 +74,6 @@ export const do_kozaneba_v4 = (j: JSON_KozanebaV4) => {
     return false; // not succeeded
   }
 
-  // update
-  updateGlobal((g) => {
-    to_add.forEach((item) => {
-      g.itemStore[item.id] = item;
-    });
-  });
-
   if (j.annotation !== undefined) {
     if (!Array.isArray(j.annotation)) {
       console.error("annotation should be an Array", j.annotation);
@@ -99,6 +92,12 @@ export const do_kozaneba_v4 = (j: JSON_KozanebaV4) => {
       ...a,
       items: a.items.map((old_id) => id_map[old_id]!),
     };
+  });
+  // Leave the board unchanged until the imported items and lines are valid.
+  updateGlobal((g) => {
+    to_add.forEach((item) => {
+      g.itemStore[item.id] = item;
+    });
   });
   const group = new GroupItem();
   group.items = new_items;

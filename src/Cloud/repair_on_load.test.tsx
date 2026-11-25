@@ -336,7 +336,11 @@ describe("pasted Kozaneba JSON", () => {
       itemStore: { k1: kozane("k1"), k0: kozane("k0") },
       annotation: [null],
     });
+    const before = getGlobal();
     expect(try_to_import_json(with_null_line)).toBe(false);
+    expect(getGlobal().itemStore).toEqual(before.itemStore);
+    expect(getGlobal().drawOrder).toEqual(before.drawOrder);
+    expect(getGlobal().annotations).toEqual(before.annotations);
     expect(alert).toHaveBeenCalledTimes(2);
     alert.mockRestore();
   });
