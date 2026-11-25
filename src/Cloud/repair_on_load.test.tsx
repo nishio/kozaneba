@@ -345,6 +345,37 @@ describe("pasted Kozaneba JSON", () => {
     alert.mockRestore();
   });
 
+  test("v4 pastes a line between the copies without overwriting an existing item", () => {
+    setGlobal(local_state());
+    const line = {
+      type: "line",
+      items: ["k0", "k1"],
+      heads: ["none", "arrow"],
+      is_doubled: false,
+      custom: {},
+    };
+    const json = JSON.stringify({
+      format: "Kozaneba",
+      version: 4,
+      drawOrder: ["k0", "k1"],
+      itemStore: { k0: { ...kozane("k0"), text: "pasted k0" }, k1: kozane("k1") },
+      annotation: [line],
+    });
+
+    expect(try_to_import_json(json)).toBe(true);
+    const g = getGlobal();
+    expect(g.itemStore.k0?.text).toBe("text of k0");
+    expect(g.drawOrder[0]).toBe("k0");
+    const pastedGroup = g.itemStore[g.drawOrder[1]!];
+    if (pastedGroup?.type !== "group") throw new Error("expected pasted group");
+    const [copy, other] = pastedGroup.items;
+    expect(copy).not.toBe("k0");
+    expect(g.itemStore[copy!]?.text).toBe("pasted k0");
+    expect(g.itemStore[other!]?.text).toBe("text of k1");
+    expect(g.annotations).toEqual([{ ...line, items: [copy, other] }]);
+    expectWellFormed(g);
+  });
+
   test("v3 with a cycle is imported well-formed", () => {
     const json = JSON.stringify({
       format: "Kozaneba",
