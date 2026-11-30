@@ -4,6 +4,8 @@
 # path blob 版
 src/Cloud/backup_policy.ts f407fa560eac2e87ec46ba3e697988f8c288fbbf 4ff6400（修正 A・B の前。全数検査の「main」）
 src/Cloud/backup_policy.ts 4bbf612a30a9e0c8b9af83c01ef341fd65d41f8d #146（修正 A・B の後。当時の差分検査）
-src/Cloud/backup_policy.ts 45259165fae31d10170656fc7a1b3b51335bb0b2 上限でも各場で最後に取った版を残す（現在の差分検査）
+src/Cloud/backup_policy.ts 45259165fae31d10170656fc7a1b3b51335bb0b2 上限でも各場で最後に取った版を残す
+src/Cloud/backup_policy.ts c3056008aa9d4c12392b9df6e0355345c30664f0 時刻順・容量順のどちらでも各場の最後の復元前の控えを残す
 src/Cloud/backup_store.ts c0463ca09dfbc0d8f4b06d33d6bdef9d1f01fd89 4ff6400
 src/Cloud/backup_store.ts 8c96bc02ea6a4ec592824bd81384951fbdede949 復元前の控えに失敗したら読み込みを中止。prune の順は従来どおり
+src/Cloud/backup_store.ts 23716c573a008291ee72f9642adba4b324ec4264 控えに印を付ける。prune は場の間引きの後に全体の容量を調整

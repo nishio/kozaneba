@@ -80,11 +80,13 @@ let pruning: Promise<void> = Promise.resolve();
 export const add_backup = async (
   cloud_ba: string,
   doc: DocData,
-  now = Date.now()
+  now = Date.now(),
+  purpose?: "before_restore"
 ): Promise<number | null> => {
   try {
     const json = JSON.stringify(doc);
     const n_items = Object.keys(doc.itemStore ?? {}).length;
+    const before_restore = purpose === "before_restore";
     const id = await local_db.transaction("rw", local_db.backup, local_db.backup_meta, async () => {
       const key = await local_db.backup.add({
         cloud_ba,
@@ -97,9 +99,14 @@ export const add_backup = async (
         saved_at: now,
         size: json.length,
         n_items,
+        ...(before_restore ? { before_restore: true } : {}),
       });
+      // If pruning fails, roll back the new undo marker and any deletions
+      // together. The previous undo copy must still be usable after a failure.
+      if (before_restore) await prune(cloud_ba, now);
       return key;
     });
+    if (before_restore) return id;
     // Report this prune's failure to its caller and still run the next one.
     const prune_this_save = () => prune(cloud_ba, now);
     pruning = pruning.then(prune_this_save, prune_this_save);

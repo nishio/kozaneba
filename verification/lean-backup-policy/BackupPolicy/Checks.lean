@@ -113,6 +113,26 @@ def run (args : List String) : IO UInt32 := do
     ok := (← capRow "変異 5: 新しい順に消す" 5 fun st => [("古い順でない", st.notOldest, .some)]) && ok
     ok := (← capRow "上限で saved_at 最大だけを守る旧版" 6 fun st => [("場で最後に取ったものを消した", st.lastTakenLost, .some)]) && ok
 
+    -- 同じ場に5件、合計14字。時刻最大は1、最後の保存は5。
+    -- id 2 と 3 が復元直前の控え。時計が戻った後に取った 3 の方を守る。
+    let ms : List Meta := [⟨1, 0, 3, 4, false⟩, ⟨2, 0, 1, 2, true⟩, ⟨3, 0, 0, 4, true⟩,
+                           ⟨4, 0, 2, 3, false⟩, ⟨5, 0, 2, 1, false⟩]
+    let normal := ms.map fun m => { m with beforeRestore := false }
+    let ofBa (xs : List Meta) := xs.map fun m => (⟨m.id, m.t.toNat, m.beforeRestore⟩ : B)
+    let twoBoards := ms ++ [⟨6, 1, 3, 1, false⟩, ⟨7, 1, 0, 3, true⟩, ⟨8, 1, 2, 2, false⟩]
+    let results : List (String × List Nat × List Nat) := [
+      ("時刻で間引く（通常の保存だけ）", selectThinned (fixed calWhole) 15 (ofBa normal), [4, 2, 3]),
+      ("時刻で間引く（最後に取った控えを残す）", selectThinned (fixed calWhole) 15 (ofBa ms), [4, 2]),
+      ("容量9字（通常の保存だけ）", selectOverCap 9 normal, [3, 2]),
+      ("容量9字（最後に取った控えを残し次の2件を消す）", selectOverCap 9 ms, [2, 4]),
+      ("容量12字（控えを残し次の1件で止める）", selectOverCap 12 ms, [2]),
+      ("両方の場の最後の控えが残る", selectOverCap 0 twoBoards, [2, 4])]
+    IO.println "== 各場で最後に取った復元直前の控え"
+    for (label, actual, expected) in results do
+      let good := actual == expected
+      IO.println s!"{if good then "ok" else "FAIL"}   {label}: 削除する id {actual} (期待 {expected})"
+      ok := good && ok
+
     IO.println s!"  （{(← IO.monoMsNow) - t0} ms）"
   IO.println "== TypeScript との突き合わせ（diff/cases.json、src/Cloud/backup_policy.diff.test.ts が書く）"
   let text ← try IO.FS.readFile "diff/cases.json" catch _ => pure ""
@@ -135,6 +155,7 @@ def run (args : List String) : IO UInt32 := do
     ok := (← drow "変異 2: 時間の鍵が日付の無い「何時」" { mutant := 2 } .some .zero) && ok
     ok := (← drow "変異 3: いちばん古いものを守る" { mutant := 3 } .zero .some) && ok
     ok := (← drow "上限で saved_at 最大だけを守る旧版" { mutant := 6 } .zero .some) && ok
+    ok := (← drow "復元直前の控えを通常の保存として扱う旧版" { mutant := 7 } .some .some) && ok
   IO.println (if ok then "すべて期待どおり" else "期待と違う結果がある")
   return if ok then 0 else 1
 

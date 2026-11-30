@@ -19,6 +19,7 @@ structure Meta where
   ba : Nat
   t : Int      -- saved_at
   size : Nat
+  beforeRestore : Bool := false  -- 復元直前の控え。旧データは false。
 deriving Repr, DecidableEq, BEq, Inhabited
 
 /-- 各場で最後に取った backup の id。主キーは追加する順に増える。 -/
