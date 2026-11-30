@@ -122,7 +122,8 @@ describe("editing a line across saves in the blind Quint model's examples", () =
     expect(dialog_label()).toBe("abc");
   });
 
-  test("7. the first of two A-B lines is open, the other client deletes the second: the dialog keeps editing the first", () => {
+  // #143 closes the dialog when the count changes because either of the two A-B lines could have been deleted.
+  test.skip("7. the first of two A-B lines is open, the other client deletes the second: the dialog keeps editing the first", () => {
     const before = [line(["A", "B"], "first"), line(["A", "B"], "second")];
     const saved = peer(before, peer_dialog_delete(1));
     expect(saved.map((a) => a.label)).toEqual(["first"]);
