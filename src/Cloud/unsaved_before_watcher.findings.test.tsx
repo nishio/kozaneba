@@ -43,7 +43,7 @@ test("leaving warns while the watcher defers an edited cloud board", async () =>
   }
 });
 
-test("the status bar does not show done while the watcher defers an edit", async () => {
+test("the status bar shows the unsaved edit while the watcher defers it", async () => {
   toggle_physics();
   try {
     await act(async () => {
@@ -52,7 +52,9 @@ test("the status bar does not show done while the watcher defers an edit", async
     });
     expect(getGlobal().is_local_change).toBe(true);
     expect(documents.get("A")?.title).toBe("Original");
-    expect(screen.queryByTestId("save-status")?.textContent ?? "").not.toMatch(/^done/);
+    const status = screen.getByTestId("save-status");
+    expect(status).toBeVisible();
+    expect(status).toHaveTextContent(/^not saved yet$/);
   } finally {
     await act(async () => { toggle_physics(); });
   }
