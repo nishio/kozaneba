@@ -24,3 +24,7 @@ src/Cloud/set_up_read_subscription.tsx ff2b604a9d911054b8da35284a0039161ae091c7 
 src/Cloud/save_new.ts 6b5d9746ea62b18c5bb29d36982d2f53698deca7 版番号が同じ文書の内容の照合
 src/utils/mark_local_changed.ts ae48143848b5b7e87a58fe1519b9cc28fe1a2f0e 版番号が同じ文書の内容の照合
 src/App/StatusBar.tsx f351669d9ab80f4d6f60e8e0cf904fa39886399b 版番号が同じ文書の内容の照合
+src/Cloud/save.ts 7587f51db3625e4cc70131f072e1181e7b18b01a 確定した編集の再試行と古い要求
+src/Cloud/sync_version.ts 7202a3b881a1a8813e5d9eb18cbe3912e17a9292 確定済みの要求（内容は編集の集合で近似）
+src/Cloud/save_new.ts 9a10598ce4a07bbc1f46ab985f6bd3046f4838c8 新しい場に登録する版（作成と復元の画面はモデルの対象外）
+src/Cloud/not_login_then_show_dialog.ts 6b5b75ba210cecf3f46b32921bcd2d5520bdee05 未ログインの分岐（ダイアログの操作はモデルの対象外）

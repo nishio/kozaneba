@@ -43,6 +43,8 @@ structure Txn where
   c : Nat
   v : Nat
   d : List Nat
+  /-- 自分の新しい保存で内容がすでに確定した要求には、遅い読み取り・失敗が届いても反応しない。 -/
+  pending : Bool := true
   /-- 0 未実行、1 書いた、2 書かずに終わった、3 conflict、4 一時的なエラー、5 恒久的なエラー -/
   st : Nat
   /-- 実行した直後のサーバの内容 -/
@@ -112,6 +114,8 @@ structure Cfg where
   fixRetryLogin : Bool := false
   /-- 版が同じでも、取り込んだ内容・送信した内容と異なれば別の保存として扱う。 -/
   checkContents : Bool := false
+  /-- 自分の保存確定で、それに含まれる古い要求と、現在の編集の再試行を終える。 -/
+  settleWrites : Bool := false
 
 def freshClient (S : List Nat) (sv : Nat) (logged : Bool) (checkContents : Bool := false) : Client :=
   { C := S, L := sv, base := some sv, baseData := if checkContents then S else [],
@@ -172,6 +176,14 @@ def matchesOwn (cfg : Cfg) (c : Client) (v : Nat) (D : List Nat) : Bool :=
   if cfg.checkContents then c.ownData.contains (v, D) || (c.baseIsOwn && matchesBase cfg c v D)
   else c.own.contains v
 
+/-- 通知または書き込み成功で確定した、このタブの文書。同じ版は内容まで照合する。 -/
+def confirmWrites (s : St) (i v : Nat) (d : List Nat) : St :=
+  let txns := s.txns.map fun t =>
+    if t.c == i && (t.v < v || (t.v == v && t.d == d)) then { t with pending := false }
+    else t
+  let c := s.cs[i]!
+  { setC s i { c with inflight := txns.countP (fun t => t.c == i && t.pending) } with txns }
+
 def runTxn (cfg : Cfg) (s : St) (j : Nat) : List Step :=
   let t := s.txns[j]!
   if t.st != 0 then [] else
@@ -187,7 +199,9 @@ def runTxn (cfg : Cfg) (s : St) (j : Nat) : List Step :=
   let own := matchesOwn cfg c s.sv s.S
   let may := cfg.mutAlwaysOverwrite || matchesBase cfg c s.sv s.S || own
   let main : Step :=
-    if !may then (s!"c{t.c} の保存 v={t.v}: サーバは {s.sv} → conflict", setT s { t with st := 3 }, none)
+    if !t.pending then
+      (s!"c{t.c} の保存 v={t.v}: すでに確定したので書かない", setT s { t with st := 2, after := s.S }, none)
+    else if !may then (s!"c{t.c} の保存 v={t.v}: サーバは {s.sv} → conflict", setT s { t with st := 3 }, none)
     else if !cfg.mutNoSkip && own && (s.sv > t.v || (cfg.fixSkipEq && s.sv == t.v)) then
       if cfg.checkContents && t.v == s.sv && t.d != s.S then
         (s!"c{t.c} の保存 v={t.v}: 同じ版の別内容 → conflict", setT s { t with st := 3 }, none)
@@ -207,11 +221,15 @@ def finishTxn (cfg : Cfg) (s : St) (j : Nat) : List Step :=
   let s0 := { s with txns := s.txns.eraseIdx j }
   let c := s.cs[t.c]!
   let docs := if cfg.checkContents && t.st != 1 then c.ownData.erase (t.v, t.d) else c.ownData
-  let c := { c with inflight := c.inflight - 1, ownData := docs }
+  let s0 := setC s0 t.c { c with inflight := if t.pending then c.inflight - 1 else c.inflight, ownData := docs }
+  let s0 := if cfg.settleWrites && t.pending && t.st == 1 then confirmWrites s0 t.c t.v t.d else s0
+  let c := s0.cs[t.c]!
+  if !t.pending && t.st ≥ 3 then
+    [(s!"c{t.c} の保存 v={t.v}: 確定済みの要求の失敗を無視", s0, none)] else
   match t.st with
   | 1 | 2 =>
     if t.v == c.L && (!cfg.checkContents || (!c.conflict && t.d == c.C)) then
-      let c' := { c with saveError := false }
+      let c' := { c with saveError := false, retry := c.retry && !cfg.settleWrites }
       let viol := if sub c.C t.after || c'.localChange || c'.inflight > 0 || c'.retry then none
         else some s!"P3 保存済みと表示して失う: c{t.c} の手元 {c.C} のうち、サーバ {t.after} に無いものがあるのに done"
       [(s!"c{t.c} の保存 v={t.v} が完了 → done", setC s0 t.c c', viol)]
@@ -229,8 +247,10 @@ def deliver (cfg : Cfg) (s : St) (i : Nat) : List Step :=
     let base := matchesBase cfg c v D
     if cfg.checkContents && (own || (base && (v == c.L || unsaved c))) then
       let current := v == c.L && ((!own && !unsaved c) || c.C == D)
+      let s := if cfg.settleWrites && own then confirmWrites s i v D else s
       let c := if own then
-        { c with base := some v, baseData := D, baseIsOwn := true, ownData := c.ownData.filter (·.1 > v) }
+        { c with base := some v, baseData := D, baseIsOwn := true, ownData := c.ownData.filter (·.1 > v),
+                 inflight := s.cs[i]!.inflight }
         else c
       if current then
         let viol := if sub c.C D || c.localChange || c.inflight > 0 || c.retry then none
@@ -343,6 +363,11 @@ def configs : List (Cfg × List String) := [
       fixSkipEq := true }, ["P1", "P3"]),
   ({ name := "端末間で版が重なる（版と内容を照合）", clockMode := 4, K := 3, reloads := 0,
       fixSkipEq := true, checkContents := true }, []),
+  ({ name := "新しい保存の確定後に古い応答が届く（版の衝突あり）", clockMode := 4, K := 3, reloads := 0,
+      fixSkipEq := true, checkContents := true, settleWrites := true }, []),
+  ({ name := "再試行と再ログインの前後で保存が確定する", transient := 1, maxEdits := 3, reloads := 0,
+      logoutDuringRetry := true, canLogin := true, fixWatcherLogin := true, fixRetryLogin := true,
+      fixSkipEq := true, checkContents := true, settleWrites := true }, []),
   ({ name := "M1. 変異: snapshot を常に採用", mutAlwaysAdopt := true }, ["P2", "P1"]),
   ({ name := "M2. 変異: may_overwrite を常に true", mutAlwaysOverwrite := true }, ["P1"]),
   ({ name := "M3. 変異: 自分の古い保存の ack を見分けない", mutNoOwnAck := true }, ["P2"])
