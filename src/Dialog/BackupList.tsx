@@ -11,7 +11,7 @@ export const BackupList = () => {
   const [cloud_ba] = useGlobal("cloud_ba");
   const [language] = useGlobal("language");
   const [backups, setBackups] = useState<TBackupMeta[] | null>(null);
-  const [restored, setRestored] = useState<number | null>(null);
+  const [restored, setRestored] = useState<{ saved_at: number } | null>(null);
   const ja = language.startsWith("ja");
 
   useEffect(() => {
@@ -33,7 +33,8 @@ export const BackupList = () => {
 
   const onRestore = (m: TBackupMeta) => {
     restore_backup(m.id).then((ok) => {
-      if (ok) setRestored(m.saved_at);
+      // Each successful Load adds an undo copy, even when loading the same version again.
+      if (ok) setRestored({ saved_at: m.saved_at });
     });
   };
 
@@ -48,8 +49,8 @@ export const BackupList = () => {
       {restored !== null ? (
         <p data-testid="backup-restored">
           {ja
-            ? `${date_to_str(restored, true)} の版を読み込みました。`
-            : `Loaded the version of ${date_to_str(restored, true)}.`}
+            ? `${date_to_str(restored.saved_at, true)} の版を読み込みました。`
+            : `Loaded the version of ${date_to_str(restored.saved_at, true)}.`}
         </p>
       ) : null}
       {backups === null ? null : backups.length === 0 ? (
