@@ -33,7 +33,12 @@ export const has_pending_retry = (ba: string) => retry !== null && retry.ba === 
 
 export const save = () => {
   dev_log("update save");
-  if (not_login_then_show_dialog()) return;
+  if (not_login_then_show_dialog()) {
+    // A timer or the online event may have consumed the retry. The watcher
+    // keeps this edit protected and submits it when the user signs in.
+    updateGlobal((g) => { g.is_local_change = true; });
+    return;
+  }
   const ba = getGlobal().cloud_ba;
   if (getGlobal().save_conflict === ba) {
     // Do not write while in conflict; keep what this tab has.

@@ -101,6 +101,10 @@ structure Cfg where
   fixWatcherLogin : Bool := false
   /-- ログインしていないクライアントが、途中でログインできる -/
   canLogin : Bool := false
+  /-- 書き込みが失敗して再試行待ちになった後にログアウトできる。 -/
+  logoutDuringRetry : Bool := false
+  /-- 未ログインで再試行が発火したら、未送信の印を watcher に戻す。 -/
+  fixRetryLogin : Bool := false
 
 def freshClient (S : List Nat) (sv : Nat) (logged : Bool) : Client :=
   { C := S, L := sv, base := some sv, own := [], inflight := 0, localChange := false,
@@ -209,7 +213,13 @@ def deliver (cfg : Cfg) (s : St) (i : Nat) : List Step :=
 
 def others (cfg : Cfg) (s : St) (i : Nat) : List Step :=
   let c := s.cs[i]!
-  (if c.retry then [(s!"c{i}: retry → save()", save (setC s i { c with retry := false }) i, none)] else []) ++
+  (if c.retry then
+    let pending := c.localChange || (cfg.fixRetryLogin && !c.loggedIn)
+    [(s!"c{i}: retry → save()", save (setC s i { c with retry := false, localChange := pending }) i, none)]
+   else []) ++
+  (if cfg.logoutDuringRetry && c.retry && c.loggedIn then
+    [(s!"c{i}: 再試行待ちにログアウト", setC s i { c with loggedIn := false }, none)]
+   else []) ++
   (if !c.loggedIn && cfg.canLogin then [(s!"c{i}: ログインする", setC s i { c with loggedIn := true }, none)] else []) ++
   (if cfg.dismiss && !cfg.fixKeepError && c.saveError then [(s!"c{i}: エラーの表示を閉じる", setC s i { c with saveError := false }, none)] else []) ++
   (if c.conflict && s.reloads > 0 then
@@ -286,6 +296,11 @@ def configs : List (Cfg × List String) := [
   ({ name := "H. 時計はクライアントごとに増え、端末どうしで重ならない（大小はばらばら）・エラーと未ログインのすべて + 修正案 1〜3（#141 の後のコード）",
       clockMode := 3, K := 7, transient := 1, permanent := 1, dismiss := true, loggedOut1 := true, canLogin := true,
       fixSkipEq := true, fixKeepError := true, fixWatcherLogin := true }, []),
+  ({ name := "再試行待ちにログアウト（修正前）", transient := 1, maxEdits := 2, reloads := 0,
+      logoutDuringRetry := true, canLogin := true, fixSkipEq := true, fixWatcherLogin := true }, ["P2", "P4"]),
+  ({ name := "再試行待ちにログアウト（未送信の印を戻す）", transient := 1, maxEdits := 2, reloads := 0,
+      logoutDuringRetry := true, canLogin := true, fixSkipEq := true, fixWatcherLogin := true,
+      fixRetryLogin := true }, []),
   ({ name := "M1. 変異: snapshot を常に採用", mutAlwaysAdopt := true }, ["P2", "P1"]),
   ({ name := "M2. 変異: may_overwrite を常に true", mutAlwaysOverwrite := true }, ["P1"]),
   ({ name := "M3. 変異: 自分の古い保存の ack を見分けない", mutNoOwnAck := true }, ["P2"])

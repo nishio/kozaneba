@@ -17,3 +17,4 @@ src/Cloud/sync_version.ts 2e99ba88fdc1adbd00b4a49df412eac177a5b448 コピーを�
 src/Cloud/save.ts 45dd6e9499684abebc75fe2f46bbc31ac3748a37 開いている場の再試行と表示
 src/Cloud/LocalDraft.ts 40cc04b6c01ce920e0a28fa3e3f47d2d7c798522 自動保存前の離脱確認
 src/App/StatusBar.tsx 0197d0a5e6dbd0a96007436088f03ad5cd68b60f 自動保存前の完了表示
+src/Cloud/save.ts 5f27d65712aae47a111308211636ecdd360cde9d 未ログイン時の再試行
