@@ -96,19 +96,31 @@ const dialog_label = () =>
   (screen.queryByLabelText("Label") as HTMLInputElement | null)?.value ?? null;
 
 describe("editing a line across saves in the blind Quint model's examples", () => {
-  // Without a persistent line ID, redrawing a line can produce the same saved data as editing it.
-  test.fails("5. A-B is open, one save of the other client deletes it and draws A-B again: the dialog closes, it does not edit the new line", () => {
-    const before = [line(["A", "B"], "old")];
-    const saved = peer(
-      before,
-      peer_delete_between("A", "B"),
-      peer_add_line(["A", "B"], "new")
-    );
-    expect(saved.map((a) => a.label)).toEqual(["new"]);
+  describe("5. A-B is deleted and redrawn in a single save", () => {
+    let labelAfterReceive: string | null;
+    // A suite setup error must fail the run even while the final assertion is expected to fail.
+    beforeAll(() => {
+      const before = peer([], peer_add_line(["A", "B"], "old"));
+      const deleted = peer(before, peer_delete_between("A", "B"));
+      expect(deleted).toEqual([]);
+      const redrawn = peer(deleted, peer_add_line(["A", "B"], "new"));
+      expect(redrawn).toEqual([{ ...before[0], label: "new" }]);
 
-    open_dialog(before, 0);
-    receive(saved);
-    expect(dialog_label()).toBeNull();
+      open_dialog(before, 0);
+      expect(dialog_label()).toBe("old");
+      receive(redrawn);
+      expect(getGlobal().annotations).toEqual(redrawn);
+      labelAfterReceive = dialog_label();
+      if (labelAfterReceive !== null) {
+        expect(labelAfterReceive).toBe("new");
+        fireEvent.change(screen.getByLabelText("Label"), { target: { value: "edited here" } });
+        expect(getGlobal().annotations).toEqual([{ ...redrawn[0], label: "edited here" }]);
+      }
+    });
+
+    test.fails("the old dialog closes instead of editing the redrawn line", () => {
+      expect(labelAfterReceive).toBeNull();
+    });
   });
 
   // Changing the connected items invalidates the reference because the shortened line could be a different A-B.
