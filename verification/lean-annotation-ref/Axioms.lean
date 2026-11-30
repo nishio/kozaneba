@@ -1,5 +1,6 @@
 import AnnotRef.Proofs
 open AnnotRef
+#print axioms commitInlineLabel_unchanged
 #print axioms resolve_safe
 #print axioms resolve_live
 #print axioms resolveF_hasItems

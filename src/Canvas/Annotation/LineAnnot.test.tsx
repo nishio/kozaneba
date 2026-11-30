@@ -109,4 +109,31 @@ describe("LineAnnot with two lines between the same kozane", () => {
     fireEvent.keyDown(screen.getByDisplayValue("edited"), { key: "Enter" });
     expect(labels()).toEqual(["first", "edited"]);
   });
+
+  test.each([
+    { value: "second", expected: "remote", changed: false },
+    { value: "local", expected: "local", changed: true },
+  ])("after a remote rename, confirming '$value' leaves '$expected' on the line", ({
+    value, expected, changed,
+  }) => {
+    setup();
+    fireEvent.doubleClick(screen.getByTestId("line-label-hit-2-0"));
+    const editor = screen.getByDisplayValue("second");
+    fireEvent.change(editor, { target: { value: "in progress" } });
+    fireEvent.change(editor, { target: { value } });
+    receive([pq, first, { ...second, label: "remote" }]);
+    expect(editor).toHaveValue(value);
+
+    fireEvent.keyDown(editor, { key: "Enter" });
+    expect(labels()).toEqual(["pq", "first", expected]);
+    expect(getGlobal().is_local_change).toBe(changed);
+  });
+
+  test("a carriage return in the original label opens the multi-line dialog", () => {
+    setup();
+    receive([pq, first, { ...second, label: "one\rtwo" }]);
+    fireEvent.doubleClick(screen.getByTestId("line-label-hit-2-0"));
+    expect(getGlobal().dialog).toBe("EditAnnotation");
+    expect(getGlobal().editing_line_label).toBeNull();
+  });
 });

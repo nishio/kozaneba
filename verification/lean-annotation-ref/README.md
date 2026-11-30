@@ -30,6 +30,7 @@ lake build && .lake/build/bin/check  # 合わせて 30 秒ほど（検査は約 
 | `add_arrow` | `append`：末尾に足す |
 | `EditAnnotationDialog` の Delete | `deleteLine`：`filter((_, i) => i !== index)` |
 | ラベル・太さ・不透明度・矢印の大きさ・向きの反転（`heads` だけ） | `setAttr`：`items` を変えない |
+| 行内ラベルの Enter とフォーカス移動による確定 | `commitInlineLabel_unchanged`：入力が開いた時の文字列と同じなら、途中で他端末から受信した線の全フィールドを保つ。変更があれば `commitInlineLabel` は新しい属性を適用する |
 | `update_annotation_after_deletion`（アイテムの削除。読み込み時の `repair_nest` も同じ形） | `deleteItem`：items から最初の 1 つを取り除き、2 未満の線を消す |
 | `handle_making_line` の "delete" | `deletePair`：2 点を（どちら向きでも）結ぶ線を全部消す |
 | （アプリはしない） | `prepend`（先頭に足す）、`swap`（隣と入れ替える） |

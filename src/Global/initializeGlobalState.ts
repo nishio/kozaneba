@@ -81,6 +81,7 @@ export type TLineType =
   | "delete";
 type TEditingLineLabel = null | {
   target: TAnnotationRef;
+  initial_value: string;
   value: string;
 };
 

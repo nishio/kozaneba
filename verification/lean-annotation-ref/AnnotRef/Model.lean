@@ -98,6 +98,16 @@ def deleteLine (k : Nat) (ls : List Line) : List Line := ls.eraseIdx k
 def setAttr (k : Nat) (ls : List Line) : List Line :=
   ls.modify k fun l => { l with attr := l.attr + 1 }
 
+/-- 行内ラベルの確定。対象を解決できた場合の最新の線を受け取る。
+`editedAttr` は入力を trim し、空ならラベルを取り除いた後の属性を表す。 -/
+def commitInlineLabel (opened input : String) (editedAttr : Nat) (latest : Line) : Line :=
+  if input = opened then latest else { latest with attr := editedAttr }
+
+/-- 入力が開始時の値に戻っていれば、その間に受信した線をそのまま保つ。 -/
+theorem commitInlineLabel_unchanged (opened : String) (editedAttr : Nat) (latest : Line) :
+    commitInlineLabel opened opened editedAttr latest = latest := by
+  simp [commitInlineLabel]
+
 /-- `update_annotation_after_deletion(g, d)`：アイテム `d` を消すと、`d` を含む線の items から
 最初の `d` を取り除き（heads も同じ位置を取り除く）、items が 2 未満になった線を消す
 （`d` を含まない線も、2 未満なら消える）。 -/
