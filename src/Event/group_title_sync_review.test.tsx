@@ -25,7 +25,10 @@ vi.mock("../App/hotKey", () => ({ finishButtons: {} }));
 vi.mock("../Cloud/backup_store", () => ({ backup_if_enabled: () => {} }));
 vi.mock("../utils/fit_to_contents", () => ({ fit_to_contents: () => ({}) }));
 
-test("saving an untouched title field keeps a group another device has just named", () => {
+test.each([
+  ["", ""],
+  ["Notes\r\nfrom\rMonday", "Notes\nfrom\nMonday"],
+])("saving an untouched title field (%j) keeps a group another device has just named", (original, displayed) => {
   const ba = "shared-board";
   const group = "group" as TItemId;
   setGlobal({ ...INITIAL_GLOBAL_STATE, cloud_ba: ba });
@@ -51,20 +54,21 @@ test("saving an untouched title field keeps a group another device has just name
 
   try {
     // An older client can save an empty group by removing its last title.
-    receiveTitle("", 100);
+    receiveTitle(original, 100);
     setGlobal({ clicked_target: group, dialog: "EditGroupTitle" });
     render(<EditGroupTitleDialog />);
-    expect(screen.getByRole("textbox")).toHaveValue("");
+    expect(screen.getByRole("textbox")).toHaveValue(displayed);
     receiveTitle("Reviewed on the other device", 200);
     expect(getGlobal().itemStore[group]?.text).toBe("Reviewed on the other device");
     expect(getGlobal().is_local_change).toBe(false);
 
     // The user has typed nothing, before or after the remote update.
-    const save = screen.queryByRole("button", { name: "Save Change" });
-    if (save) fireEvent.click(save);
+    fireEvent.click(screen.getByRole("button", { name: "Save Change" }));
     expect(state_to_docdate(getGlobal()).itemStore[group]).toEqual(
       expect.objectContaining({ text: "Reviewed on the other device" })
     );
+    expect(getGlobal().is_local_change).toBe(false);
+    expect(getGlobal().last_updated).toBe(200);
   } finally {
     stop();
   }
