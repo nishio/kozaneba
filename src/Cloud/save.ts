@@ -27,7 +27,7 @@ class SaveConflict extends Error {}
 export const SAVE_RETRY = { first_ms: 2000, max_ms: 60000 };
 const TRANSIENT = new Set(["unavailable", "deadline-exceeded", "aborted"]);
 let retry: { ba: string; timer: ReturnType<typeof setTimeout> } | null = null;
-let retry_count = 0;
+let backoff = { ba: "", count: 0 };
 
 export const has_pending_retry = (ba: string) => retry !== null && retry.ba === ba;
 
@@ -72,7 +72,8 @@ const write_if_not_changed = (ba: string, doc: DocData) => {
   })
     .then(() => {
       end_write(ba);
-      retry_count = 0;
+      if (getGlobal().cloud_ba !== ba) return;
+      backoff = { ba, count: 0 };
       // an older save's ack must not mark a newer edit as saved
       if (doc.last_updated !== getGlobal().last_updated) return;
       updateGlobal((g) => {
@@ -85,6 +86,12 @@ const write_if_not_changed = (ba: string, doc: DocData) => {
       if (e instanceof SaveConflict) {
         dev_log("save conflict", e.message);
         on_save_conflict(ba, doc);
+        return;
+      }
+      if (getGlobal().cloud_ba !== ba) {
+        // A retry would read the open board. Keep the failed board's edits
+        // in its backup without changing the open board's timer or status.
+        if (!kozaneba.constants.to_make_local_backup) local_save(ba, doc, true);
         return;
       }
       if (e.code !== undefined && TRANSIENT.has(e.code)) {
@@ -109,8 +116,9 @@ const write_if_not_changed = (ba: string, doc: DocData) => {
 
 const schedule_retry = (ba: string) => {
   if (retry !== null) clearTimeout(retry.timer);
-  const ms = Math.min(SAVE_RETRY.first_ms * 2 ** retry_count, SAVE_RETRY.max_ms);
-  retry_count++;
+  if (backoff.ba !== ba) backoff = { ba, count: 0 };
+  const ms = Math.min(SAVE_RETRY.first_ms * 2 ** backoff.count, SAVE_RETRY.max_ms);
+  backoff.count++;
   retry = {
     ba,
     timer: setTimeout(() => {

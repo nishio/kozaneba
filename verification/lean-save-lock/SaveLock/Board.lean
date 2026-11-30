@@ -35,4 +35,22 @@ theorem finish_original_preserves_copy (v : BoardVersions) {original copy : Nat}
     (h : copy ≠ original) : endWrite v original copy = v copy := by
   simp [endWrite, updateBoard, h]
 
+/-- 画面が表示している場、再試行を予約した場、オフラインの表示。 -/
+structure RetryView where
+  opened : Nat
+  retry : Option Nat
+  offlineMessage : Bool
+
+def transientFailure (view : RetryView) (board : Nat) : RetryView :=
+  if board = view.opened then { view with retry := some board, offlineMessage := true }
+  else view
+
+theorem failure_of_closed_board (view : RetryView) {board : Nat} (h : board ≠ view.opened) :
+    transientFailure view board = view := by
+  simp [transientFailure, h]
+
+theorem failure_of_open_board (view : RetryView) :
+    (transientFailure view view.opened).retry = some view.opened := by
+  simp [transientFailure]
+
 end SaveLock
