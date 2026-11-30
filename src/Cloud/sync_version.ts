@@ -1,4 +1,6 @@
-import { Timestamp } from "firebase/firestore";
+import firebase from "firebase/compat/app";
+import "firebase/compat/firestore";
+import { Bytes, Timestamp } from "firebase/firestore";
 import type { DocData } from "./FirebaseShortTypename";
 
 // Two devices can choose the same last_updated. Keep the actual document this
@@ -67,13 +69,14 @@ const same_value = (a: any, b: any): boolean => {
     return a instanceof Timestamp && b instanceof Timestamp && a.seconds === b.seconds &&
       Math.floor(a.nanoseconds / 1000) === Math.floor(b.nanoseconds / 1000);
   }
+  // The compat SDK accepts modular Bytes and reads the same field as Blob.
+  if (a instanceof Bytes || a instanceof firebase.firestore.Blob) a = a.toUint8Array();
+  if (b instanceof Bytes || b instanceof firebase.firestore.Blob) b = b.toUint8Array();
   if (a instanceof Uint8Array || b instanceof Uint8Array) {
-    if (typeof a.toUint8Array === "function") a = a.toUint8Array();
-    if (typeof b.toUint8Array === "function") b = b.toUint8Array();
     return a instanceof Uint8Array && b instanceof Uint8Array && a.length === b.length &&
       a.every((byte, i) => byte === b[i]);
   }
-  // Firestore values, including GeoPoint, Blob and document references.
+  // Other Firestore values, including GeoPoint and document references.
   const proto_a = Object.getPrototypeOf(a);
   const proto_b = Object.getPrototypeOf(b);
   if (typeof a.isEqual === "function") return proto_a === proto_b && a.isEqual(b);
