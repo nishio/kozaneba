@@ -155,8 +155,9 @@ export const list_backups = async (cloud_ba: string) => {
   return xs.sort((a, b) => b.saved_at - a.saved_at);
 };
 
-export const get_backup_doc = async (id: number): Promise<DocData | null> => {
+export const get_backup_doc = async (id: number, cloud_ba?: string): Promise<DocData | null> => {
   const x = await local_db.backup.get(id);
   if (x === undefined) return null;
+  if (cloud_ba !== undefined && x.cloud_ba !== cloud_ba) return null;
   return JSON.parse(x.json);
 };

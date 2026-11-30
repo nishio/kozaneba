@@ -9,3 +9,4 @@ src/Cloud/backup_policy.ts c3056008aa9d4c12392b9df6e0355345c30664f0 時刻順・
 src/Cloud/backup_store.ts c0463ca09dfbc0d8f4b06d33d6bdef9d1f01fd89 4ff6400
 src/Cloud/backup_store.ts 8c96bc02ea6a4ec592824bd81384951fbdede949 復元前の控えに失敗したら読み込みを中止。prune の順は従来どおり
 src/Cloud/backup_store.ts 23716c573a008291ee72f9642adba4b324ec4264 控えに印を付ける。prune は場の間引きの後に全体の容量を調整
+src/Cloud/backup_store.ts 364d4f4b3fb4e8af0ff8b4c87a1e86e72740340e 復元対象を現在の場に限る。prune の規則は同じ
