@@ -9,17 +9,18 @@
 // overwrite it.
 
 type TSync = {
-  ba: string;
   base: number | undefined;
   own: Set<number>;
   inflight: number;
 };
 
-let sync: TSync = { ba: "", base: undefined, own: new Set(), inflight: 0 };
+const boards = new Map<string, TSync>();
 
 const of_ba = (ba: string): TSync => {
-  if (sync.ba !== ba) {
-    sync = { ba, base: undefined, own: new Set(), inflight: 0 };
+  let sync = boards.get(ba);
+  if (!sync) {
+    sync = { base: undefined, own: new Set(), inflight: 0 };
+    boards.set(ba, sync);
   }
   return sync;
 };
@@ -56,5 +57,5 @@ export const has_write_in_flight = (ba: string) => of_ba(ba).inflight > 0;
 
 // for tests
 export const reset_sync_version = () => {
-  sync = { ba: "", base: undefined, own: new Set(), inflight: 0 };
+  boards.clear();
 };

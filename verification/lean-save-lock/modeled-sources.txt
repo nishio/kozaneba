@@ -13,3 +13,4 @@ src/App/LocalChangeWatcher.tsx 0fb9ccd7c12c8ea7e1220e54e2aea5052377d2c7 #141
 src/utils/mark_local_changed.ts 5d7f8f803d094aba06e6db2186e9dcd4b243e101 #141
 src/App/Blank.tsx 164fc956ac8c9ff8574c8b94159362bc53630d05 #141
 src/utils/mark_local_changed.ts 36dde8939e56baba98bd9733be4be503ea6f900f #141（端数）
+src/Cloud/sync_version.ts 2e99ba88fdc1adbd00b4a49df412eac177a5b448 コピーを開いた後の元の場の保存

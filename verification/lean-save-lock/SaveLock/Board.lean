@@ -1,0 +1,38 @@
+/-! 保存を開始した後に別の場を開いたときの、タブ内の状態。 -/
+namespace SaveLock
+
+structure BoardVersion where
+  base : Option Nat := none
+  own : List Nat := []
+  inflight : Nat := 0
+deriving DecidableEq
+
+/-- TypeScript の盤面 ID ごとの状態。未使用の ID は空の BoardVersion に対応する。 -/
+abbrev BoardVersions := Nat → BoardVersion
+
+def updateBoard (versions : BoardVersions) (board : Nat)
+    (change : BoardVersion → BoardVersion) : BoardVersions :=
+  fun id => if id = board then change (versions id) else versions id
+
+def noteServer (versions : BoardVersions) (board version : Nat) : BoardVersions :=
+  updateBoard versions board fun lock => { lock with base := some version }
+
+def startWrite (versions : BoardVersions) (board version : Nat) : BoardVersions :=
+  updateBoard versions board fun lock =>
+    { lock with own := version :: lock.own, inflight := lock.inflight + 1 }
+
+def endWrite (versions : BoardVersions) (board : Nat) : BoardVersions :=
+  updateBoard versions board fun lock => { lock with inflight := lock.inflight - 1 }
+
+/-- コピーに版を記録しても、元の場の遅れて届いた transaction は以前の base / own を参照できる。 -/
+theorem open_copy_preserves_original (v : BoardVersions) {original copy : Nat}
+    (h : original ≠ copy) (version : Nat) :
+    noteServer v copy version original = v original := by
+  simp [noteServer, updateBoard, h]
+
+/-- 元の場の保存が終わっても、コピーの base、own、書き込み中の件数はすべて保たれる。 -/
+theorem finish_original_preserves_copy (v : BoardVersions) {original copy : Nat}
+    (h : copy ≠ original) : endWrite v original copy = v copy := by
+  simp [endWrite, updateBoard, h]
+
+end SaveLock

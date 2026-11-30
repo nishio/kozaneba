@@ -1,3 +1,4 @@
+import SaveLock.Board
 import Std.Data.HashMap
 /-!
 # 保存の楽観ロック（#98）のモデル検査
