@@ -44,14 +44,9 @@ test("a retry scheduled before Make Copy makes no write on the open copy", async
   expect(has_pending_retry("A")).toBe(false);
 });
 
-// The pending-write gate in set_up_read_subscription.tsx (hasPendingWrites).
-// Only the display is checked. Releasing the save afterwards ends in a
-// conflict in this harness, because the pending snapshot moved the base to a
-// version not yet on the server; saves here are transactions, which Firestore
-// does not apply locally, so that snapshot is not expected in the app.
 test("a snapshot with pending writes does not mark the displayed edit done", async () => {
   await open_copy();
-  hold_next_save("B");
+  const waiting = hold_next_save("B");
   await edit_title("Edited copy");
   const edit_version = getGlobal().last_updated;
   await act(async () => {
@@ -59,4 +54,10 @@ test("a snapshot with pending writes does not mark the displayed edit done", asy
   });
   expect(documents.get("B")?.last_updated).not.toBe(edit_version);
   expect(screen.getByTestId("save-status")).toHaveTextContent("uploading");
+
+  await act(async () => { waiting.release(); });
+  expect(documents.get("B")?.last_updated).toBe(edit_version);
+  expect(documents.get("B")?.title).toBe("Edited copy");
+  expect(getGlobal().save_conflict).toBe("");
+  expect(screen.getByTestId("save-status")).toHaveTextContent(/^done/);
 });
