@@ -7,3 +7,4 @@ open AnnotRef
 #print axioms refOfF_unique
 #print axioms resolveF_correct
 #print axioms no_resolver_without_id
+#print axioms resolveInline_hidden

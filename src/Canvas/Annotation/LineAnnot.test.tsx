@@ -67,6 +67,27 @@ const receive = (annotations: TAnnotation[]) =>
 const labels = () => getGlobal().annotations.map((a) => a.label);
 
 describe("LineAnnot with two lines between the same kozane", () => {
+  test("showing a hidden line again does not reopen its editor or disable shortcuts", () => {
+    setup();
+    const itemStore = getGlobal().itemStore;
+    fireEvent.doubleClick(screen.getByTestId("line-label-hit-2-0"));
+    expect(screen.getByRole("textbox")).toHaveValue("second");
+    expect(getGlobal().disableHotKey).toBe(true);
+
+    act(() => {
+      setGlobal({ itemStore: { ...itemStore, B: kozane("B", 0, 0) } });
+    });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(getGlobal().disableHotKey).toBe(false);
+
+    act(() => {
+      setGlobal({ itemStore });
+    });
+    expect(screen.getByTestId("line-label-hit-2-0")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(getGlobal().disableHotKey).toBe(false);
+  });
+
   test("right click on the second one: the dialog follows it when an earlier line is removed", () => {
     setup();
     fireEvent.contextMenu(screen.getByTestId("line-label-hit-2-0"));

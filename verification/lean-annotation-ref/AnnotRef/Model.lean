@@ -71,6 +71,17 @@ def resolveF (ls : List Line) (r : RefF) : Option Nat :=
   let m := sameIdx ls r.items
   if m.length = r.count then m[r.nth]? else none
 
+/-- 行内編集を続ける線の位置。`rendered i` は描画時にその線の要素が返ったことを表す。 -/
+def resolveInline (ls : List Line) (r : RefF) (rendered : Nat → Bool) : Option Nat :=
+  match resolveF ls r with
+  | some i => if rendered i then some i else none
+  | none => none
+
+theorem resolveInline_hidden (ls : List Line) (r : RefF) (rendered : Nat → Bool) (i : Nat)
+    (resolved : resolveF ls r = some i) (hidden : rendered i = false) :
+    resolveInline ls r rendered = none := by
+  simp [resolveInline, resolved, hidden]
+
 /-! ## 別のクライアントの保存（線の配列を丸ごと置き換える）
 
 相手のクライアントが行う操作を、そのまま配列の変換として写す。新しい線の `id` は `fresh`。 -/
