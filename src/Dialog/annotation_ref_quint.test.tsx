@@ -148,8 +148,10 @@ describe("procedures reported by the blind Quint model, on the current code", ()
     expect(saved.map((a) => a.label)).toEqual(["first", "second"]);
 
     open_dialog(before, 1);
+    expect(dialog_label()).toBe("first");
     receive(saved);
     expect(dialog_label()).toBeNull();
+    expect(getGlobal().clicked_annotation).toBeNull();
     expect(labels()).toEqual(["first", "second"]);
   });
 
@@ -198,8 +200,10 @@ describe("procedures reported by the blind Quint model, on the current code", ()
     ]);
 
     open_dialog(before, 1);
+    expect(dialog_label()).toBe("ab");
     receive(saved);
     expect(dialog_label()).toBeNull();
+    expect(getGlobal().clicked_annotation).toBeNull();
     expect(labels()).toEqual(["ab", "abc"]);
   });
 });
