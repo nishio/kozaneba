@@ -8,6 +8,7 @@ import { note_server_version } from "./sync_version";
 
 export const save_new = (doc: DocData) => {
   const g = getGlobal();
+  const title_before_creation = g.title;
 
   let p;
   if (g.fix_ba_for_test === "") {
@@ -23,16 +24,12 @@ export const save_new = (doc: DocData) => {
       g.save_error = "";
       g.save_conflict = "";
       g.cloud_ba = docRef.id;
-      // Local state must match the doc just written: make_copy writes
-      // writers: [me] and a new title, initial_save writes writers: [me].
-      // The first snapshot has the same last_updated and does not replace
-      // local state, so without this the next whole-doc save would resend
-      // the original's writers (rejected by firestore.rules: writers may only
-      // grow by the requesting user) and the old title.
+      // Cloud Save and Make Copy give the creator ownership. Make Copy also
+      // supplies a new title, unless the user renamed the board while waiting.
       g.writers = [...doc.writers];
       g.anyone_writable = doc.anyone_writable;
-      g.title = doc.title;
-      // this tab's state is the doc just written
+      if (g.title === title_before_creation) g.title = doc.title;
+      // The document sent at creation is the base for any intervening edit.
       note_server_version(docRef.id, doc);
       window.location.hash = `edit=${docRef.id}`;
       set_up_read_subscription(g.cloud_ba);
