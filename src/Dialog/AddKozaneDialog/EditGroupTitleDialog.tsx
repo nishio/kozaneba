@@ -47,7 +47,7 @@ const GroupTitleForm = ({ group }: { group: TGroupItem }) => {
         const x = get_item(g, id);
         if (x.text === multiline) return;
         x.text = multiline;
-        survivor = remove_empty_untitled_groups(g, id);
+        survivor = remove_empty_untitled_groups(g, id, { keepConnectedGroups: true });
         if (survivor !== id) forget_missing_ids(g);
       });
       if (survivor !== null) move_front(survivor);

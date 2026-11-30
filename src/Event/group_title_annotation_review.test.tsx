@@ -44,7 +44,40 @@ test("saving only a group title preserves the user's label on its connecting lin
   fireEvent.click(screen.getByRole("button", { name: "Save Change" }));
 
   // Only the title was edited. The user has not confirmed deleting the line.
-  expect(state_to_docdate(getGlobal()).annotations).toEqual(
-    expect.arrayContaining([expect.objectContaining({ label })])
-  );
+  const saved = state_to_docdate(getGlobal());
+  expect(saved.itemStore[group]).toMatchObject({ text: "", items: [] });
+  expect(saved.annotations).toEqual([
+    expect.objectContaining({ label, items: [group, other], heads: ["none", "arrow"] }),
+  ]);
+});
+
+test("cleanup stops at an untitled ancestor with an unlabelled line", () => {
+  const parent = "parent" as TItemId;
+  const group = "group" as TItemId;
+  const other = "other" as TItemId;
+  const origin = [0, 0] as TWorldCoord;
+  const line = {
+    type: "line" as const, items: [other, parent], heads: ["arrow" as const, "none" as const],
+    is_doubled: false, custom: {},
+  };
+  setGlobal({
+    ...INITIAL_GLOBAL_STATE,
+    drawOrder: [parent, other],
+    itemStore: {
+      [parent]: { id: parent, type: "group", text: "", items: [group], position: origin, scale: 1, isOpen: true },
+      [group]: { id: group, type: "group", text: "Draft", items: [], position: origin, scale: 1, isOpen: true },
+      [other]: { id: other, type: "kozane", text: "Publish", position: [300, 0] as TWorldCoord, scale: 1 },
+    },
+    annotations: [line],
+    clicked_target: group,
+    dialog: "EditGroupTitle",
+  });
+  render(<EditGroupTitleDialog />);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Change" }));
+
+  const saved = state_to_docdate(getGlobal());
+  expect(saved.itemStore[group]).toBeUndefined();
+  expect(saved.itemStore[parent]).toMatchObject({ items: [], text: "" });
+  expect(saved.annotations).toEqual([line]);
 });
