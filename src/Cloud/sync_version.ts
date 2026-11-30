@@ -1,6 +1,6 @@
 import firebase from "firebase/compat/app";
 import "firebase/compat/firestore";
-import { Bytes, Timestamp } from "firebase/firestore";
+import { Bytes, DocumentReference, getFirestore, refEqual, Timestamp } from "firebase/firestore";
 import type { DocData } from "./FirebaseShortTypename";
 
 // Two devices can choose the same last_updated. Keep the actual document this
@@ -50,6 +50,12 @@ const copy_value = (value: unknown): unknown => {
 
 export const snapshot_document = (doc: DocData): DocData => copy_value(doc) as DocData;
 
+const is_document_reference = (value: unknown): boolean =>
+  value instanceof DocumentReference || value instanceof firebase.firestore.DocumentReference;
+
+const is_default_database = (ref: DocumentReference | firebase.firestore.DocumentReference) =>
+  ref instanceof firebase.firestore.DocumentReference || ref.firestore === getFirestore(ref.firestore.app);
+
 // Firestore maps have unordered keys. With ignoreUndefinedProperties enabled,
 // undefined map entries are omitted and undefined array entries become null.
 const same_value = (a: any, b: any): boolean => {
@@ -76,7 +82,17 @@ const same_value = (a: any, b: any): boolean => {
     return a instanceof Uint8Array && b instanceof Uint8Array && a.length === b.length &&
       a.every((byte, i) => byte === b[i]);
   }
-  // Other Firestore values, including GeoPoint and document references.
+  // A reference field stores a location. The compat wrapper and a local
+  // data converter are not part of the reference Firestore reads back.
+  if (is_document_reference(a) || is_document_reference(b)) {
+    if (!is_document_reference(a) || !is_document_reference(b) || a.path !== b.path) return false;
+    if (refEqual(a.withConverter(null), b.withConverter(null))) return true;
+    // Compat and modular can have separate clients for the default database,
+    // which refEqual distinguishes. A named database must stay distinct.
+    return is_default_database(a) && is_default_database(b) &&
+      a.firestore.app.options.projectId === b.firestore.app.options.projectId;
+  }
+  // Other Firestore values, including GeoPoint.
   const proto_a = Object.getPrototypeOf(a);
   const proto_b = Object.getPrototypeOf(b);
   if (typeof a.isEqual === "function") return proto_a === proto_b && a.isEqual(b);
