@@ -14,6 +14,7 @@ import {
   begin_write,
   end_write,
   same_document,
+  snapshot_document,
   version_origin,
 } from "./sync_version";
 
@@ -47,7 +48,7 @@ export const save = () => {
   set_status("uploading");
   if_not_in_writer_add_self();
 
-  const doc = state_to_docdate(getGlobal());
+  const doc = snapshot_document(state_to_docdate(getGlobal()));
   local_save(ba, doc);
   write_if_not_changed(ba, doc);
 };

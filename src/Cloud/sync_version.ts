@@ -32,6 +32,21 @@ export const subscribe_to_board_versions = (ba: string) => {
 export const as_version = (x: unknown): number | undefined =>
   typeof x === "number" && Number.isFinite(x) ? x : undefined;
 
+// Group members, positions and user-script data can still change in place.
+// Copy the mutable Firestore values without stripping SDK scalar types (for
+// example Timestamp and DocumentReference) of their prototypes.
+const copy_value = (value: unknown): unknown => {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(copy_value);
+  if (value instanceof Date) return new Date(value.getTime());
+  if (value instanceof Uint8Array) return new Uint8Array(value);
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== null && Object.getPrototypeOf(proto) !== null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, copy_value(entry)]));
+};
+
+export const snapshot_document = (doc: DocData): DocData => copy_value(doc) as DocData;
+
 // Firestore maps have unordered keys. With ignoreUndefinedProperties enabled,
 // undefined map entries are omitted and undefined array entries become null.
 const same_value = (a: any, b: any): boolean => {
@@ -74,7 +89,7 @@ export const same_document = (a: DocData, b: DocData): boolean =>
 
 export const note_server_version = (ba: string, doc: DocData) => {
   const s = of_ba(ba);
-  s.base = doc;
+  s.base = snapshot_document(doc);
   s.base_is_own = false;
   // Following another device can move the clock back. Earlier own writes
   // belong to the previous base, and cannot authorize later transactions.
@@ -92,7 +107,7 @@ export const version_origin = (ba: string, doc: DocData): "base" | "own" | "othe
 
 export const note_own_snapshot = (ba: string, doc: DocData) => {
   const s = of_ba(ba);
-  s.base = doc;
+  s.base = snapshot_document(doc);
   s.base_is_own = true;
   // Own commits advance last_updated, and one listener delivers in commit
   // order. Earlier own snapshots have been delivered or skipped by now.
