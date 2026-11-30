@@ -52,7 +52,7 @@ export const StatusBar = () => {
       "save-status"
     );
   } else if (statusBar.type === "text") {
-    contents = <span>{statusBar.text} </span>;
+    contents = <span data-testid="save-status">{statusBar.text} </span>;
   }
 
   let cloudStatus = null;

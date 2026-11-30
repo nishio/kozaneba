@@ -1,61 +1,122 @@
-// Optimistic concurrency for the whole-doc save (D3 / D14).
-//
-// A save writes the whole Ba. It may only replace the version of the doc that
-// this tab's state is based on. Versions are the doc's last_updated values:
-// - base: the last server version this tab took in (loaded or followed)
-// - own: versions this tab wrote itself (in this session)
-// If the server has any other version, someone else (another device, another
-// tab, a sleeping tab that woke up) wrote in between, and the save must not
-// overwrite it.
+import { Timestamp } from "firebase/firestore";
+import type { DocData } from "./FirebaseShortTypename";
 
+// Two devices can choose the same last_updated. Keep the actual document this
+// tab adopted, and the documents it sent that the listener may still see.
 type TSync = {
-  base: number | undefined;
-  own: Set<number>;
+  base?: DocData;
+  base_is_own: boolean;
+  own: Set<DocData>;
   inflight: number;
 };
 
 const boards = new Map<string, TSync>();
+let subscribed_ba = "";
 
 const of_ba = (ba: string): TSync => {
-  let sync = boards.get(ba);
-  if (!sync) {
-    sync = { base: undefined, own: new Set(), inflight: 0 };
-    boards.set(ba, sync);
+  let s = boards.get(ba);
+  if (s === undefined) {
+    s = { base_is_own: false, own: new Set(), inflight: 0 };
+    boards.set(ba, s);
   }
-  return sync;
+  return s;
+};
+
+export const subscribe_to_board_versions = (ba: string) => {
+  subscribed_ba = ba;
+  for (const [other_ba, s] of boards) {
+    if (other_ba !== ba && s.inflight === 0) boards.delete(other_ba);
+  }
 };
 
 export const as_version = (x: unknown): number | undefined =>
   typeof x === "number" && Number.isFinite(x) ? x : undefined;
 
-export const note_server_version = (ba: string, version: number | undefined) => {
-  of_ba(ba).base = version;
+// Firestore maps have unordered keys. With ignoreUndefinedProperties enabled,
+// undefined map entries are omitted and undefined array entries become null.
+const same_value = (a: any, b: any): boolean => {
+  if (Object.is(a, b)) return true;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!same_value(a[i] ?? null, b[i] ?? null)) return false;
+    }
+    return true;
+  }
+  // Dates are returned as Timestamps, with microsecond precision.
+  if (a instanceof Date) a = Timestamp.fromDate(a);
+  if (b instanceof Date) b = Timestamp.fromDate(b);
+  if (a instanceof Timestamp || b instanceof Timestamp) {
+    return a instanceof Timestamp && b instanceof Timestamp && a.seconds === b.seconds &&
+      Math.floor(a.nanoseconds / 1000) === Math.floor(b.nanoseconds / 1000);
+  }
+  if (a instanceof Uint8Array || b instanceof Uint8Array) {
+    if (typeof a.toUint8Array === "function") a = a.toUint8Array();
+    if (typeof b.toUint8Array === "function") b = b.toUint8Array();
+    return a instanceof Uint8Array && b instanceof Uint8Array && a.length === b.length &&
+      a.every((byte, i) => byte === b[i]);
+  }
+  // Firestore values, including GeoPoint, Blob and document references.
+  const proto_a = Object.getPrototypeOf(a);
+  const proto_b = Object.getPrototypeOf(b);
+  if (typeof a.isEqual === "function") return proto_a === proto_b && a.isEqual(b);
+  if (typeof b.isEqual === "function") return false;
+  if (proto_a !== null && Object.getPrototypeOf(proto_a) !== null) return false;
+  if (proto_b !== null && Object.getPrototypeOf(proto_b) !== null) return false;
+  const keys = Object.keys(a).filter(k => a[k] !== undefined);
+  return keys.length === Object.keys(b).filter(k => b[k] !== undefined).length &&
+    keys.every(k => Object.prototype.hasOwnProperty.call(b, k) && same_value(a[k], b[k]));
 };
 
-export const note_own_write = (ba: string, version: number) => {
-  of_ba(ba).own.add(version);
-};
+export const same_document = (a: DocData, b: DocData): boolean =>
+  a.last_updated === b.last_updated && same_value(a, b);
 
-export const is_own_version = (ba: string, version: number | undefined) =>
-  version !== undefined && of_ba(ba).own.has(version);
-
-// The tab's state is based on this server version (it may overwrite it).
-export const may_overwrite = (ba: string, version: number | undefined) => {
+export const note_server_version = (ba: string, doc: DocData) => {
   const s = of_ba(ba);
-  if (version === undefined) return false;
-  return version === s.base || s.own.has(version);
+  s.base = doc;
+  s.base_is_own = false;
+  // Following another device can move the clock back. Earlier own writes
+  // belong to the previous base, and cannot authorize later transactions.
+  s.own.clear();
 };
 
-export const begin_write = (ba: string) => {
-  of_ba(ba).inflight++;
-};
-export const end_write = (ba: string) => {
+export const version_origin = (ba: string, doc: DocData): "base" | "own" | "other" => {
   const s = of_ba(ba);
-  s.inflight = Math.max(0, s.inflight - 1);
+  for (const sent of s.own) {
+    if (same_document(sent, doc)) return "own";
+  }
+  if (s.base !== undefined && same_document(s.base, doc)) return s.base_is_own ? "own" : "base";
+  return "other";
 };
-export const has_write_in_flight = (ba: string) => of_ba(ba).inflight > 0;
+
+export const note_own_snapshot = (ba: string, doc: DocData) => {
+  const s = of_ba(ba);
+  s.base = doc;
+  s.base_is_own = true;
+  // Own commits advance last_updated, and one listener delivers in commit
+  // order. Earlier own snapshots have been delivered or skipped by now.
+  for (const sent of s.own) {
+    if (sent.last_updated <= doc.last_updated) s.own.delete(sent);
+  }
+};
+
+export const begin_write = (ba: string, doc: DocData) => {
+  const s = of_ba(ba);
+  s.own.add(doc);
+  s.inflight++;
+};
+
+export const end_write = (ba: string, doc: DocData, wrote: boolean) => {
+  const s = of_ba(ba);
+  if (!wrote) s.own.delete(doc);
+  s.inflight--;
+  if (s.inflight === 0 && ba !== subscribed_ba) boards.delete(ba);
+};
+export const has_write_in_flight = (ba: string) => (boards.get(ba)?.inflight ?? 0) > 0;
 
 // for tests
 export const reset_sync_version = () => {
   boards.clear();
+  subscribed_ba = "";
 };

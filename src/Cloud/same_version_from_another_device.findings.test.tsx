@@ -53,3 +53,22 @@ test("the next edit does not overwrite another device's save of the same version
   const conflict = getGlobal().save_conflict === "A";
   expect(kept || conflict).toBe(true);
 });
+
+test("the transaction detects a collision before the other device's snapshot arrives", async () => {
+  const mine = hold_next_save("A");
+  await edit_title("Mine");
+  const remote = { ...documents.get("A")!, title: "Theirs", last_updated: getGlobal().last_updated };
+  documents.set("A", remote);
+  await act(async () => { mine.release(); });
+
+  expect(getGlobal().save_conflict).toBe("A");
+  expect(getGlobal().title).toBe("Mine");
+  expect(documents.get("A")?.title).toBe("Theirs");
+});
+
+test("a clean tab follows a changed document with the same version", async () => {
+  await another_device_saves_the_same_version("Theirs");
+  expect(getGlobal().title).toBe("Theirs");
+  await edit_title("After following");
+  expect(documents.get("A")?.title).toBe("After following");
+});

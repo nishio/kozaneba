@@ -2,7 +2,7 @@ import { act, screen } from "@testing-library/react";
 import { getGlobal } from "reactn";
 import { expect, test, vi } from "vitest";
 import { has_pending_retry } from "./save";
-import { may_overwrite, note_own_write, note_server_version } from "./sync_version";
+import { begin_write, version_origin, note_server_version } from "./sync_version";
 import {
   attempts, deliver, documents, edit_title, fire_retries, hold_next_save, open_copy,
   open_board_before_each_test,
@@ -24,12 +24,13 @@ vi.mock("../API/KozanebaAPI", () => ({
 open_board_before_each_test();
 
 test("a write on A cannot authorize overwriting a newer version on B", () => {
-  note_server_version("A", 10);
-  note_own_write("A", 20);
-  expect(may_overwrite("A", 20)).toBe(true);
-  note_server_version("B", 15);
-  expect(may_overwrite("B", 15)).toBe(true);
-  expect(may_overwrite("B", 20)).toBe(false);
+  const sent = { last_updated: 20 };
+  const copy = { last_updated: 15 };
+  begin_write("A", sent);
+  expect(version_origin("A", sent)).toBe("own");
+  note_server_version("B", copy);
+  expect(version_origin("B", copy)).toBe("base");
+  expect(version_origin("B", sent)).toBe("other");
 });
 
 test("a retry scheduled before Make Copy makes no write on the open copy", async () => {

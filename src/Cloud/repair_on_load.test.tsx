@@ -11,6 +11,7 @@ import { expectWellFormed } from "../utils/expect_well_formed";
 import { LocalDraftKeeper } from "../App/LocalDraftKeeper";
 import { try_to_import_json } from "../utils/JSON/try_to_import_json";
 import { read_doc } from "./FirestoreIO";
+import { begin_write, end_write } from "./sync_version";
 import { restore_backup } from "./restore_backup";
 import { set_up_read_subscription } from "./set_up_read_subscription";
 
@@ -194,13 +195,16 @@ describe("a doc from Firestore", () => {
   });
 
   test("a broken snapshot that is not adopted is not reported", () => {
-    // this tab already has the version (e.g. the ack of its own save)
-    setGlobal(local_state({ cloud_ba: "ba2", last_updated: 200 }));
+    // An older own write is acknowledged after the next local edit.
+    setGlobal(local_state({ cloud_ba: "ba2", last_updated: 201 }));
+    const sent = broken_doc(200);
+    begin_write("ba2", sent);
     set_up_read_subscription("ba2");
     fake.state.listener!({
       data: () => broken_doc(200),
       metadata: { hasPendingWrites: false },
     });
+    end_write("ba2", sent, true);
     expect(getGlobal().drawOrder).toEqual(["k0"]);
     expect(fake.sentry.captureMessage).not.toHaveBeenCalled();
   });

@@ -35,10 +35,10 @@ export const db = {
       return { id: "B" };
     },
   }),
-  async runTransaction(fn: (t: Transaction) => Promise<void>) {
+  async runTransaction<T>(fn: (t: Transaction) => Promise<T>) {
     const writes = new Map<string, DocData>();
     let read_id = "";
-    await fn({
+    const result = await fn({
       get: async ({ id }) => {
         attempts.push(id);
         read_id = id;
@@ -56,6 +56,7 @@ export const db = {
     commit_gates.delete(read_id);
     await commit_gate;
     for (const [id, doc] of writes) documents.set(id, doc);
+    return result;
   },
 };
 
