@@ -20,6 +20,8 @@ export const save_new = (doc: DocData) => {
   p.then((docRef: DocRef) => {
     updateGlobal((g) => {
       g.statusBar.type = "done";
+      g.save_error = "";
+      g.save_conflict = "";
       g.cloud_ba = docRef.id;
       // Local state must match the doc just written: make_copy writes
       // writers: [me] and a new title, initial_save writes writers: [me].
