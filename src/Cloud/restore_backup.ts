@@ -19,7 +19,8 @@ export const restore_backup = async (id: number): Promise<boolean> => {
   if (doc === null) return false;
   const { state: restored, nest_report } = read_doc(doc);
   const g = getGlobal();
-  await add_backup(g.cloud_ba, state_to_docdate(g));
+  const undo_id = await add_backup(g.cloud_ba, state_to_docdate(g));
+  if (undo_id === null) return false;
   await setGlobal({
     itemStore: restored.itemStore ?? {},
     drawOrder: restored.drawOrder ?? [],

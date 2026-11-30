@@ -11,7 +11,7 @@ export const BackupList = () => {
   const [cloud_ba] = useGlobal("cloud_ba");
   const [language] = useGlobal("language");
   const [backups, setBackups] = useState<TBackupMeta[] | null>(null);
-  const [restored, setRestored] = useState<{ saved_at: number } | null>(null);
+  const [restored, setRestored] = useState<{ saved_at: number } | "failed" | null>(null);
   const ja = language.startsWith("ja");
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export const BackupList = () => {
   const onRestore = (m: TBackupMeta) => {
     restore_backup(m.id).then((ok) => {
       // Each successful Load adds an undo copy, even when loading the same version again.
-      if (ok) setRestored({ saved_at: m.saved_at });
+      setRestored(ok ? { saved_at: m.saved_at } : "failed");
     });
   };
 
@@ -46,7 +46,13 @@ export const BackupList = () => {
           ? "保存のたびに、この端末（ブラウザ）にも場の写しを残しています。「読み込む」を押すと、今の場の中身がその版に置き換わり、いつもどおりクラウドに保存されます。今の中身もこの一覧に残るので、読み込みは取り消せます。"
           : "Each save also keeps a copy of the Ba on this device (browser). Load replaces the contents of this Ba with that version, and it is saved to the cloud as usual. The current contents are kept in this list too, so a load can be undone."}
       </p>
-      {restored !== null ? (
+      {restored === "failed" ? (
+        <p role="alert">
+          {ja
+            ? "バックアップを読み込めませんでした。今の場の中身はそのままです。"
+            : "Could not load this backup. Your current contents were kept."}
+        </p>
+      ) : restored !== null ? (
         <p data-testid="backup-restored">
           {ja
             ? `${date_to_str(restored.saved_at, true)} の版を読み込みました。`

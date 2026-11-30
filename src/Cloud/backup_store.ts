@@ -75,33 +75,40 @@ const make_meta = (
 // one prune at a time
 let pruning: Promise<void> = Promise.resolve();
 
-export const add_backup = (
+// Restoration needs to know whether it can rely on the copy. Background
+// saves log local storage failures and can continue to write to the cloud.
+export const add_backup = async (
   cloud_ba: string,
   doc: DocData,
   now = Date.now()
-): Promise<void> => {
-  const json = JSON.stringify(doc);
-  const n_items = Object.keys(doc.itemStore ?? {}).length;
-  const p = local_db
-    .transaction("rw", local_db.backup, local_db.backup_meta, async () => {
-      const id = await local_db.backup.add({
+): Promise<number | null> => {
+  try {
+    const json = JSON.stringify(doc);
+    const n_items = Object.keys(doc.itemStore ?? {}).length;
+    const id = await local_db.transaction("rw", local_db.backup, local_db.backup_meta, async () => {
+      const key = await local_db.backup.add({
         cloud_ba,
         last_updated: doc.last_updated,
         json,
       });
       await local_db.backup_meta.add({
-        id,
+        id: key,
         cloud_ba,
         saved_at: now,
         size: json.length,
         n_items,
       });
-    })
-    .then(() => {
-      pruning = pruning.then(() => prune(cloud_ba, now)).catch(warn);
-      return pruning;
+      return key;
     });
-  return p.catch(warn);
+    // Report this prune's failure to its caller and still run the next one.
+    const prune_this_save = () => prune(cloud_ba, now);
+    pruning = pruning.then(prune_this_save, prune_this_save);
+    await pruning;
+    return id;
+  } catch (e) {
+    warn(e);
+    return null;
+  }
 };
 
 // to_make_local_backup can be turned off by a user script
