@@ -32,6 +32,16 @@ let backoff = { ba: "", count: 0 };
 
 export const has_pending_retry = (ba: string) => retry !== null && retry.ba === ba;
 
+// A retry reads the currently open board. Keep the original while its
+// unsaved edits are still in memory, before switching to the new board.
+export const back_up_before_switch = (next_ba: string) => {
+  const g = getGlobal();
+  if (g.cloud_ba === next_ba || retry === null || retry.ba !== g.cloud_ba) return;
+  local_save(g.cloud_ba, state_to_docdate(g), true);
+  clearTimeout(retry.timer);
+  retry = null;
+};
+
 export const save = () => {
   dev_log("update save");
   if (not_login_then_show_dialog()) {

@@ -1,6 +1,7 @@
 import { getGlobal } from "reactn";
 import { updateGlobal } from "../Global/updateGlobal";
 import { db } from "./init_firebase";
+import { back_up_before_switch } from "./save";
 import { DocData, DocRef } from "./FirebaseShortTypename";
 import { set_up_read_subscription } from "./set_up_read_subscription";
 import { note_server_version, snapshot_document } from "./sync_version";
@@ -20,6 +21,7 @@ export const save_new = (data: DocData) => {
   }
 
   p.then((docRef: DocRef) => {
+    back_up_before_switch(docRef.id);
     updateGlobal((g) => {
       g.statusBar.type = "done";
       g.save_error = "";
