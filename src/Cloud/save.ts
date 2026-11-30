@@ -89,6 +89,10 @@ const write_if_not_changed = (ba: string, doc: DocData) => {
       const g = getGlobal();
       if (g.save_conflict === ba || doc.last_updated !== g.last_updated ||
         !same_document(doc, state_to_docdate(g))) return;
+      if (retry?.ba === ba) {
+        clearTimeout(retry.timer);
+        retry = null;
+      }
       updateGlobal((g) => {
         g.statusBar.type = "done";
         g.save_error = "";
