@@ -17,15 +17,14 @@ import { date_to_str } from "../utils/date_to_str";
 import { addTooltip } from "../utils/addTooltip";
 
 export const StatusBar = () => {
-  const [statusBar] = useGlobal("statusBar");
-  const [user] = useGlobal("user");
-  const [cloud_ba] = useGlobal("cloud_ba");
-  const [usingFirestoreEmulator] = useGlobal("usingFirestoreEmulator");
+  const [{ statusBar, user, is_local_change, cloud_ba, usingFirestoreEmulator }] = useGlobal();
 
   dev_log("render StatusBar", statusBar);
   let contents = null;
   if (statusBar.type === "loading") {
     contents = <FontAwesomeIcon icon={faSpinner} spin={true} />;
+  } else if (statusBar.type === "done" && cloud_ba !== "" && is_local_change) {
+    contents = <span data-testid="save-status">not saved yet</span>;
   } else if (statusBar.type === "done") {
     contents = addTooltip(
       <FontAwesomeIcon icon={faCheckCircle} />,

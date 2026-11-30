@@ -53,4 +53,15 @@ theorem failure_of_open_board (view : RetryView) :
     (transientFailure view view.opened).retry = some view.opened := by
   simp [transientFailure]
 
+/-- クラウドの場で watcher がまだ渡していない編集がある間の表示と離脱確認。 -/
+def showsDone (statusDone localChange : Bool) : Bool :=
+  statusDone && !localChange
+
+def warnsOnCloudExit (localChange uploading saveError conflict retry : Bool) : Bool :=
+  localChange || uploading || saveError || conflict || retry
+
+theorem before_watcher (done uploading error conflict retry : Bool) :
+    showsDone done true = false ∧ warnsOnCloudExit true uploading error conflict retry = true := by
+  simp [showsDone, warnsOnCloudExit]
+
 end SaveLock
