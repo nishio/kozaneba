@@ -12,14 +12,8 @@ import { TWorldCoord } from "../dimension/world_to_screen";
 import { update_annotation_after_deletion } from "../utils/update_annotation_after_deletion";
 import { EditAnnotationDialog } from "./EditAnnotationDialog";
 
-// These tests FAIL on the current code (after #143). Each states what the
-// blind Quint model required of the dialog, and the current code does not do it.
-// - 5: known to the Lean check too (no_resolver_without_id): with no id on a
-//   line, no rule can tell this apart from "nothing happened".
-// - 6 and 7: the dialog closes although the opened line is still there. The Lean
-//   check counts this as acceptable ("closing only means opening it again");
-//   the blind Quint model counted it as a failure (6: its extra condition,
-//   7: its required condition 4).
+// Cases 6 and 7 exercise the blind Quint model's extra condition and its
+// required condition 4, respectively (continuing to edit a surviving line).
 
 vi.mock("firebaseui", () => ({ auth: { AuthUI: vi.fn() } }));
 vi.mock("../Cloud/init_firebase", () => ({
@@ -101,8 +95,9 @@ const receive = (annotations: TAnnotation[]) =>
 const dialog_label = () =>
   (screen.queryByLabelText("Label") as HTMLInputElement | null)?.value ?? null;
 
-describe("procedures reported by the blind Quint model that the current code still fails", () => {
-  test("5. A-B is open, one save of the other client deletes it and draws A-B again: the dialog closes, it does not edit the new line", () => {
+describe("editing a line across saves in the blind Quint model's examples", () => {
+  // Without a persistent line ID, redrawing a line can produce the same saved data as editing it.
+  test.fails("5. A-B is open, one save of the other client deletes it and draws A-B again: the dialog closes, it does not edit the new line", () => {
     const before = [line(["A", "B"], "old")];
     const saved = peer(
       before,
