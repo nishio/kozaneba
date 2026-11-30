@@ -157,12 +157,15 @@ describe("procedures reported by the blind Quint model, on the current code", ()
     const saved = peer(added, peer_delete_between("B", "C"));
 
     open_dialog(before, 1);
+    expect(dialog_label()).toBe("first");
     receive(added);
-    receive(saved);
-    // before #143 the dialog showed "second" here
-    expect(dialog_label()).not.toBe("second");
-    // the current code closes it at the first save (a line with the same items was added)
+    expect(labels()).toEqual(["bc", "first", "second"]);
     expect(dialog_label()).toBeNull();
+    expect(getGlobal().clicked_annotation).toBeNull();
+    receive(saved);
+    expect(labels()).toEqual(["first", "second"]);
+    expect(dialog_label()).toBeNull();
+    expect(getGlobal().clicked_annotation).toBeNull();
   });
 
   test("3c. [B-C, A-B, A-B] with the lower A-B open, the other client deletes B-C: the dialog keeps the lower one", () => {
