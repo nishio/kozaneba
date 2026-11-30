@@ -1,7 +1,5 @@
-// What the current code does with the sequences of the blind Quint model
-// (see backup_store.quint.helpers.ts). These pass on main after #147.
-// The same sequences with the expectation of the Quint model are in
-// backup_store.quint.fails.test.ts (they fail on main).
+// Backups retained after each sequence from the blind Quint model
+// (see backup_store.quint.helpers.ts and backup_store.quint.fails.test.ts).
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { BACKUP_POLICY } from "./backup_policy";
 import { fmt, jst, save_all, seq, Store } from "./backup_store.quint.helpers";
@@ -66,7 +64,7 @@ describe("fixed on main by #147 (B: the backup taken last is kept)", () => {
   });
 });
 
-describe("still on main: what the code does (and what the Lean model checks)", () => {
+describe("backups available for restore after pruning", () => {
   test("1: the 3/2 00:10 backup is gone after 22 saves, but 3/2 still has backups", async () => {
     await save_all(store, seq.q1().map((t) => ({ ba: "a", t })));
     expect(await ids()).not.toContain(1); // deleted at the 21st save
@@ -91,28 +89,28 @@ describe("still on main: what the code does (and what the Lean model checks)", (
   // size: over half the cap each, so two of them exceed the cap
   const big = Math.floor(BACKUP_POLICY.total_cap / 2) + 1;
 
-  test("6: over the cap with the same time, the earlier save is kept and the last one is deleted", async () => {
+  test("6: over the cap at the same time, both the first timestamp match and the last save survive", async () => {
     const t = jst(3, 2, 10, 40);
     await save_all(store, [
       { ba: "a", t, size: big },
       { ba: "a", t, size: big },
     ]);
-    expect(await ids()).toEqual([1]); // the newest by saved_at (first in id order) is protected (Lean C1)
+    expect(await ids()).toEqual([1, 2]);
   });
 
-  test("6 (60 boards): after 60 boards of 500,000 characters, saving the last board again at the same time deletes that save", async () => {
+  test("6 (60 boards): the last board keeps both saves and the other 59 keep their only backup", async () => {
     const t = jst(3, 2, 10, 40);
     const saves = Array.from({ length: 60 }, (_, i) => ({ ba: `b${i}`, t, size: 500_000 }));
     await save_all(store, [...saves, { ba: "b59", t, size: 500_000 }]);
-    expect(await ids("b59")).toEqual([60]);
+    expect(await ids("b59")).toEqual([60, 61]);
     for (let i = 0; i < 59; i++) expect(await ids(`b${i}`)).toEqual([i + 1]);
   });
 
-  test("7: over the cap after the clock is set back, the earlier save is kept and the last one is deleted", async () => {
+  test("7: over the cap after a clock rollback, both the newest timestamp and the last save survive", async () => {
     await save_all(store, [
       { ba: "a", t: jst(3, 2, 10, 40), size: big },
       { ba: "a", t: jst(3, 2, 10, 39), size: big },
     ]);
-    expect(await ids()).toEqual([1]);
+    expect(await ids()).toEqual([1, 2]);
   });
 });

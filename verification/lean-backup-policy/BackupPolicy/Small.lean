@@ -190,7 +190,8 @@ def selectOverCap (cap : Int) (ms : List Meta) (mutant : Nat := 0) : List Nat :=
     match acc.lookup m.ba with
     | none => acc ++ [(m.ba, m)]
     | some x => if (if mutant == 3 then m.t < x.t else x.t < m.t) then acc.map (fun p => if p.1 == m.ba then (m.ba, m) else p) else acc) []
-  let prot := newest.map (·.2.id)
+  let last := if mutant == 6 then [] else lastTakenIds ms Meta.ba Meta.id
+  let prot := newest.map (·.2.id) ++ last
   let oldestFirst := ms.mergeSort (fun a b => decide (a.t ≤ b.t))
   let oldestFirst := if mutant == 5 then oldestFirst.reverse else oldestFirst  -- 変異 5: 新しい順に消す
   let cap' := if mutant == 4 then -1 else cap  -- 変異 4: 上限の内側に入っても止めない
@@ -204,11 +205,13 @@ def newestOfBa (ms : List Meta) (ba : Nat) : Option Meta :=
 structure CapStats where
   cases : Nat := 0
   protLost : Nat := 0     -- 場のいちばん新しい backup を消した
+  lastTakenLost : Nat := 0  -- 上限でその場で最後に取った backup を消した
   overCap : Nat := 0      -- 上限を越えたまま、守らないものが残った
   notOldest : Nat := 0    -- 消したものより古い、守らないものが残った
   excess : Nat := 0       -- 消しすぎ（最後の 1 つを消さなくても上限の内側だった）
   notIdem : Nat := 0      -- もう一度呼ぶと、まだ消す
   pruneNewestLost : Nat := 0  -- prune（間引き → 上限）の後で、どれかの場のいちばん新しいものが消えた
+  pruneLastTakenLost : Nat := 0  -- prune の後で、その場で最後に取った backup が消えた
   pruneOtherThinned : Nat := 0  -- prune の間引きが、他の場の backup を消した
 deriving Repr
 
@@ -221,6 +224,9 @@ def exploreCap (maxN : Nat) (c : Cal) (mutant : Nat := 0) : CapStats := Id.run d
   for n in List.range maxN do
     lists := lists.flatMap fun ms => opts.map fun (ba, t, s) => ms ++ [⟨n, ba, t, s⟩]
     for ms in lists do
+      -- 列を追加順に作っているので、各場の最後の要素が最後に取った backup。
+      let last := [0, 1].filterMap fun ba => ms.reverse.find? (·.ba == ba)
+      let prot := ([0, 1].filterMap (newestOfBa ms) ++ last).map (·.id)
       for cap in List.range 9 do
         let capI : Int := cap
         st := { st with cases := st.cases + 1 }
@@ -230,7 +236,8 @@ def exploreCap (maxN : Nat) (c : Cal) (mutant : Nat := 0) : CapStats := Id.run d
           match newestOfBa ms ba with
           | some x => if !rest.contains x then st := { st with protLost := st.protLost + 1 }
           | none => pure ()
-        let prot := [0, 1].filterMap (newestOfBa ms) |>.map (·.id)
+        if last.any (fun x => !rest.contains x) then
+          st := { st with lastTakenLost := st.lastTakenLost + 1 }
         let nonProtRest := rest.filter (fun m => !prot.contains m.id)
         if sizeSum rest > capI && !nonProtRest.isEmpty then
           st := { st with overCap := st.overCap + 1 }
@@ -254,6 +261,8 @@ def exploreCap (maxN : Nat) (c : Cal) (mutant : Nat := 0) : CapStats := Id.run d
         let afterThin := ms.filter (fun m => !thinned.contains m.id)
         let del2 := selectOverCap capI afterThin mutant
         let afterCap := afterThin.filter (fun m => !del2.contains m.id)
+        if last.any (fun x => !afterCap.contains x) then
+          st := { st with pruneLastTakenLost := st.pruneLastTakenLost + 1 }
         for ba in [0, 1] do
           match newestOfBa ms ba with
           | some x => if !afterCap.contains x then st := { st with pruneNewestLost := st.pruneNewestLost + 1 }

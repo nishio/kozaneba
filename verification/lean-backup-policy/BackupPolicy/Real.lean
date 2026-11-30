@@ -82,7 +82,8 @@ def selectOverCap (p : Policy) (cap : Int) (ms : List M) : List Nat :=
     | some x =>
       let better := if p.mutant == 3 then m.t < x.t else x.t < m.t  -- 変異: いちばん古いものを守る
       if better then acc.map (fun q => if q.1 == m.ba then (m.ba, m) else q) else acc) []
-  let prot := newest.map (·.2.id)
+  let last := if p.mutant == 6 then [] else lastTakenIds ms M.ba M.id
+  let prot := newest.map (·.2.id) ++ last
   let oldestFirst := ms.mergeSort (fun a b => decide (a.t ≤ b.t))
   let toMeta (m : M) : BP.Meta := ⟨m.id, 0, m.t, m.size⟩
   (overCapGo (fun x => prot.contains x.id) cap total (oldestFirst.map toMeta)).map (·.id)

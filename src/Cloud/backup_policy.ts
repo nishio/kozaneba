@@ -60,8 +60,8 @@ export const select_thinned = (metas: TBackupMeta[], now: number): number[] => {
   return to_delete;
 };
 
-// backups of all Ba -> ids to delete so that the total stays under the cap.
-// The oldest go first; the newest backup of each Ba is never deleted here.
+// Delete the oldest backups first until the total fits or only protected ones
+// remain. Each Ba keeps its newest by saved_at and its last save by id.
 export const select_over_cap = (
   metas: TBackupMeta[],
   cap = BACKUP_POLICY.total_cap
@@ -69,11 +69,15 @@ export const select_over_cap = (
   let total = metas.reduce((s, m) => s + m.size, 0);
   if (total <= cap) return [];
   const newest_of_ba = new Map<string, TBackupMeta>();
+  const last_taken_of_ba = new Map<string, number>();
   metas.forEach((m) => {
     const x = newest_of_ba.get(m.cloud_ba);
     if (x === undefined || x.saved_at < m.saved_at) newest_of_ba.set(m.cloud_ba, m);
+    const last = last_taken_of_ba.get(m.cloud_ba);
+    if (last === undefined || last < m.id) last_taken_of_ba.set(m.cloud_ba, m.id);
   });
-  const protected_ids = new Set([...newest_of_ba.values()].map((m) => m.id));
+  const protected_ids = new Set(last_taken_of_ba.values());
+  newest_of_ba.forEach((m) => protected_ids.add(m.id));
   const oldest_first = [...metas].sort((a, b) => a.saved_at - b.saved_at);
   const to_delete: number[] = [];
   for (const m of oldest_first) {

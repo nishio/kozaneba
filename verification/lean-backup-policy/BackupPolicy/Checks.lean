@@ -96,19 +96,22 @@ def run (args : List String) : IO UInt32 := do
 
     IO.println "== select_over_cap と prune（場 2 つ、saved_at 0..3、size 1..3、上限 0..8、backup 4 個まで、変異は 3 個まで）"
     let capRow (label : String) (m : Nat) (exp : CapStats → List (String × Nat × Expect)) : IO Bool := do
-      let st := exploreCap (if m == 0 then 4 else 3) calWhole m
+      let st := exploreCap (if m == 0 then 4 else 3) (fixed calWhole) m
       showRow { name := label, items := ("場合", st.cases, .info) :: exp st }
-    ok := (← capRow "main" 0 fun st => [
+    ok := (← capRow "現在の規則" 0 fun st => [
       ("場のいちばん新しいものを消した", st.protLost, .zero),
+      ("場で最後に取ったものを消した", st.lastTakenLost, .zero),
       ("上限を越えたまま守らないものが残った", st.overCap, .zero),
       ("古い順でない", st.notOldest, .zero),
       ("消しすぎ", st.excess, .zero),
       ("冪等でない", st.notIdem, .zero),
       ("prune の後に場のいちばん新しいものが無い", st.pruneNewestLost, .zero),
+      ("prune の後に場で最後に取ったものが無い", st.pruneLastTakenLost, .zero),
       ("prune の間引きが他の場を消した", st.pruneOtherThinned, .zero)]) && ok
     ok := (← capRow "変異 3: いちばん古いものを守る" 3 fun st => [("場のいちばん新しいものを消した", st.protLost, .some)]) && ok
     ok := (← capRow "変異 4: 上限の内側に入っても止めない" 4 fun st => [("消しすぎ", st.excess, .some)]) && ok
     ok := (← capRow "変異 5: 新しい順に消す" 5 fun st => [("古い順でない", st.notOldest, .some)]) && ok
+    ok := (← capRow "上限で saved_at 最大だけを守る旧版" 6 fun st => [("場で最後に取ったものを消した", st.lastTakenLost, .some)]) && ok
 
     IO.println s!"  （{(← IO.monoMsNow) - t0} ms）"
   IO.println "== TypeScript との突き合わせ（diff/cases.json、src/Cloud/backup_policy.diff.test.ts が書く）"
@@ -125,12 +128,13 @@ def run (args : List String) : IO UInt32 := do
       if let some m := r.firstMismatch then
         if !(thinE matches .some) && !(capE matches .some) then IO.println s!"  最初の違い: {m}"
       return good
-    ok := (← drow "今のコード（修正 A・B の後）の写し" {} .zero .zero) && ok
+    ok := (← drow "今のコードの写し" {} .zero .zero) && ok
     ok := (← drow "修正 A の前の写し（時間の鍵に日付が無い）" { hourInDay := false } .some .zero) && ok
     ok := (← drow "修正 B の前の写し（最後に取ったものを守らない）" { keepLastTaken := false } .some .zero) && ok
     ok := (← drow "変異 1: `i <= keep_recent`" { mutant := 1 } .some .zero) && ok
     ok := (← drow "変異 2: 時間の鍵が日付の無い「何時」" { mutant := 2 } .some .zero) && ok
     ok := (← drow "変異 3: いちばん古いものを守る" { mutant := 3 } .zero .some) && ok
+    ok := (← drow "上限で saved_at 最大だけを守る旧版" { mutant := 6 } .zero .some) && ok
   IO.println (if ok then "すべて期待どおり" else "期待と違う結果がある")
   return if ok then 0 else 1
 
