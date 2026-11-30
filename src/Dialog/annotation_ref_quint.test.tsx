@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { getGlobal, setGlobal } from "reactn";
-import { State } from "reactn/default";
 import { vi } from "vitest";
 import { add_arrow } from "../API/add_arrow";
 import { AnnotationLayer } from "../Canvas/Annotation/AnnotationLayer";
@@ -9,7 +8,7 @@ import { INITIAL_GLOBAL_STATE } from "../Global/initializeGlobalState";
 import { TAnnotation } from "../Global/TAnnotation";
 import { TItemId } from "../Global/TItemId";
 import { TWorldCoord } from "../dimension/world_to_screen";
-import { update_annotation_after_deletion } from "../utils/update_annotation_after_deletion";
+import { delete_item_from_world } from "../utils/delete_item_from_world";
 import { EditAnnotationDialog } from "./EditAnnotationDialog";
 
 // The procedures that a blind Quint model of the code before #143 reported
@@ -58,11 +57,6 @@ const peer_delete_between = (start: string, end: string) => () => {
 };
 const peer_add_line = (items: string[], label: string) => () =>
   add_arrow(items.map(id), items.map(() => "none"), false, undefined, label);
-const peer_delete_kozane = (item: string) => () => {
-  const g = { annotations: copy(getGlobal().annotations) } as unknown as State;
-  update_annotation_after_deletion(g, id(item));
-  setGlobal({ annotations: g.annotations });
-};
 
 // Open the dialog the way the app does: right click on the line, so the
 // reference is made by the code under test (before or after #143).
@@ -73,7 +67,7 @@ const kozane = (value: string, x: number, y: number) => ({
   position: [x, y] as TWorldCoord,
   scale: 1,
 });
-const show = (annotations: TAnnotation[]) => {
+const set_board = (annotations: TAnnotation[]) =>
   setGlobal({
     ...INITIAL_GLOBAL_STATE,
     drawOrder: [id("A"), id("B"), id("C")],
@@ -82,8 +76,10 @@ const show = (annotations: TAnnotation[]) => {
       B: kozane("B", 500, 0),
       C: kozane("C", 500, 500),
     },
-    annotations,
+    annotations: copy(annotations),
   });
+const show = (annotations: TAnnotation[]) => {
+  set_board(annotations);
   render(
     <>
       <AnnotationLayer />
@@ -192,16 +188,24 @@ describe("procedures reported by the blind Quint model, on the current code", ()
       line(["A", "B"], "ab"),
       line(["A", "B", "C"], "abc"),
     ];
-    const saved = peer(before, peer_delete_kozane("C"));
-    expect(saved.map((a) => a.label)).toEqual(["ab", "abc"]);
-    expect(saved.map((a) => a.items)).toEqual([
+    set_board(before);
+    delete_item_from_world(id("C"));
+    const { itemStore, drawOrder, annotations } = getGlobal();
+    expect(itemStore.C).toBeUndefined();
+    expect(drawOrder).toEqual(["A", "B"]);
+    expect(annotations.map((a) => a.label)).toEqual(["ab", "abc"]);
+    expect(annotations.map((a) => a.items)).toEqual([
       ["A", "B"],
       ["A", "B"],
     ]);
 
     open_dialog(before, 1);
     expect(dialog_label()).toBe("ab");
-    receive(saved);
+    act(() => {
+      setGlobal({ itemStore, drawOrder, annotations });
+    });
+    expect(getGlobal().itemStore.C).toBeUndefined();
+    expect(getGlobal().drawOrder).toEqual(["A", "B"]);
     expect(dialog_label()).toBeNull();
     expect(getGlobal().clicked_annotation).toBeNull();
     expect(labels()).toEqual(["ab", "abc"]);
