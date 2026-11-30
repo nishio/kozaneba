@@ -36,10 +36,10 @@ test("an edit is not shown as saved when another device saved the same version f
   await another_device_saves_the_same_version("Theirs");
   await act(async () => { mine.release(); });
 
-  const saved = documents.get("A")?.title === "Mine";
-  const conflict = getGlobal().save_conflict === "A";
   expect.soft(screen.getByTestId("save-status")).not.toHaveTextContent(/^done/);
-  expect(saved || conflict).toBe(true);
+  expect(getGlobal().save_conflict).toBe("A");
+  expect(getGlobal().title).toBe("Mine");
+  expect(documents.get("A")?.title).toBe("Theirs");
 });
 
 test("the next edit does not overwrite another device's save of the same version", async () => {
@@ -49,9 +49,9 @@ test("the next edit does not overwrite another device's save of the same version
   await act(async () => { mine.release(); });
   await edit_title("Mine again");
 
-  const kept = documents.get("A")?.title === "Theirs";
-  const conflict = getGlobal().save_conflict === "A";
-  expect(kept || conflict).toBe(true);
+  expect(getGlobal().save_conflict).toBe("A");
+  expect(getGlobal().title).toBe("Mine again");
+  expect(documents.get("A")?.title).toBe("Theirs");
 });
 
 test("the transaction detects a collision before the other device's snapshot arrives", async () => {
