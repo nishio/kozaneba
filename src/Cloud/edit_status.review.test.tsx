@@ -1,8 +1,11 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { getGlobal, setGlobal } from "reactn";
 import { expect, test, vi } from "vitest";
 import { CloudSaveDialog } from "../Dialog/CloudSaveDialog";
 import { toggle_physics } from "../Physics/physics";
+import { make_copy } from "../utils/make_copy";
+import { initial_save } from "./initial_save";
+import * as anonymous from "./signInAsAnonymousUser";
 import { auth } from "./test-fixtures/fake_board_firestore";
 import {
   deliver, documents, edit_title, fire_retries, hold_next_save, open_board_before_each_test,
@@ -114,3 +117,43 @@ test("signing back into the same account from the retry dialog keeps the origina
     session.currentUser = originalUser;
   }
 });
+
+test.each(["retry", "copy", "first save"] as const)(
+  "anonymous sign-in continues the requested operation: %s", async (operation) => {
+    const originalUser = session.currentUser;
+    const profile = getGlobal().user!;
+    const signIn = vi.spyOn(anonymous, "signInAsAnonymousUser").mockImplementation(async () => {
+      session.currentUser = { uid: "guest" };
+      await setGlobal({ user: { ...profile, uid: "guest" } });
+    });
+    render(<CloudSaveDialog />);
+    try {
+      if (operation === "retry") await edit_offline();
+      session.currentUser = null;
+      await act(async () => { await setGlobal({ user: null }); });
+      if (operation === "retry") await fire_retries();
+      if (operation === "copy") await act(async () => { make_copy(); });
+      if (operation === "first save") {
+        await act(async () => { await setGlobal({ cloud_ba: "" }); initial_save(); });
+      }
+      await act(async () => { fireEvent.click(screen.getByTestId("continue-as-anonymous-user")); });
+      expect(signIn).toHaveBeenCalledOnce();
+      if (operation === "retry") {
+        // The guest has no write permission on this board.
+        expect([...documents.keys()]).toEqual(["A"]);
+        expect(getGlobal().cloud_ba).toBe("A");
+        expect(getGlobal().title).toBe("Offline edit");
+        expect(getGlobal().is_local_change).toBe(true);
+      } else {
+        expect(getGlobal().cloud_ba).toBe("B");
+        expect(documents.get("B")).toMatchObject({
+          writers: ["guest"], anyone_writable: operation === "first save",
+          title: operation === "copy" ? "Original (copy)" : "Original",
+        });
+      }
+    } finally {
+      session.currentUser = originalUser;
+      signIn.mockRestore();
+    }
+  },
+);

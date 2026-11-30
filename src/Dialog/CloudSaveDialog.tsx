@@ -1,4 +1,4 @@
-import { useGlobal } from "reactn";
+import { getGlobal, setGlobal, useGlobal } from "reactn";
 import {
   Button,
   Dialog,
@@ -9,11 +9,26 @@ import {
 import { authui } from "../Cloud/FirestoreIO";
 import { ensureFirebaseUiCss } from "../Cloud/ensureFirebaseUiCss";
 import { signInAsAnonymousUser } from "../Cloud/signInAsAnonymousUser";
-import { close_menu_and_dialog } from "../utils/close_menu";
+import { make_copy } from "../utils/make_copy";
 import { initial_save } from "../Cloud/initial_save";
 import { useEffect } from "react";
 import { GoogleAuthProvider } from "../Cloud/init_firebase";
 import { dev_log } from "../utils/dev";
+
+const close_cloud_save = () => {
+  setGlobal({ menu: "", dialog: "", cloud_save_request: null });
+};
+
+const finish_sign_in = () => {
+  const { dialog, cloud_ba, cloud_save_request } = getGlobal();
+  if (dialog !== "CloudSave") return;
+  close_cloud_save();
+  if (cloud_save_request && cloud_save_request.ba !== cloud_ba) return;
+  const action = cloud_save_request?.action ?? (cloud_ba === "" ? "create" : "resume");
+  if (action === "create") initial_save();
+  if (action === "copy") make_copy();
+  // LocalChangeWatcher resumes an edit on the existing board once auth updates.
+};
 
 export const CloudSaveDialog = () => {
   const [dialog] = useGlobal("dialog");
@@ -22,14 +37,8 @@ export const CloudSaveDialog = () => {
     dev_log("CloudSaveDialog open:", open);
   }, [open]);
 
-  const onClose = () => {
-    close_menu_and_dialog();
-  };
   const onContinue = () => {
-    signInAsAnonymousUser().then(() => {
-      initial_save();
-      close_menu_and_dialog();
-    });
+    signInAsAnonymousUser().then(finish_sign_in);
   };
   useEffect(() => {
     if (!open) return;
@@ -42,8 +51,7 @@ export const CloudSaveDialog = () => {
       signInFlow: "popup",
       callbacks: {
         signInSuccessWithAuthResult: () => {
-          initial_save();
-          close_menu_and_dialog();
+          finish_sign_in();
           return false; // mean: no redirect
         },
       },
@@ -53,7 +61,7 @@ export const CloudSaveDialog = () => {
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={close_cloud_save}
       data-testid="cloud-save-dialog"
       keepMounted={true}
     >
@@ -73,7 +81,7 @@ export const CloudSaveDialog = () => {
         </Button>
         <Button
           color="primary"
-          onClick={onClose}
+          onClick={close_cloud_save}
           data-testid="cloud-save-dialog-not-save"
         >
           Do not save
