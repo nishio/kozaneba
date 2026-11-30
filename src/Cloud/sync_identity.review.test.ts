@@ -98,6 +98,7 @@ test("saving the local backup as a new board preserves its notes when versions c
   expect(getGlobal().cloud_ba).toBe("B");
   const saved_copy = documents.get("B")!;
   expect(saved_copy.itemStore[id].text).toBe("My note in the backup");
+  expect(getGlobal().itemStore[id]!.text).toBe("My note in the backup");
   await act(async () => { deliver("B", structuredClone(saved_copy)); });
   expect.soft(getGlobal().itemStore[id]!.text).toBe("My note in the backup");
 
