@@ -13,6 +13,7 @@ import {
   as_version,
   begin_write,
   end_write,
+  is_write_pending,
   same_document,
   snapshot_document,
   version_origin,
@@ -59,6 +60,9 @@ const write_if_not_changed = (ba: string, doc: DocData) => {
   const ref = db.collection("ba").doc(ba);
   db.runTransaction(async (t) => {
     const snap = await t.get(ref);
+    // A newer edit from this tab may already be confirmed, and the tab
+    // may since have adopted another editor's version as its new base.
+    if (!is_write_pending(ba, doc)) return false;
     if (!snap.exists) throw new SaveConflict("the Ba is not on the server");
     const server = snap.data();
     const server_version = as_version(server?.last_updated);
@@ -85,11 +89,11 @@ const write_if_not_changed = (ba: string, doc: DocData) => {
     .then((wrote) => {
       end_write(ba, doc, wrote);
       if (getGlobal().cloud_ba !== ba) return;
-      backoff = { ba, count: 0 };
       // an older save's ack must not mark a newer edit as saved
       const g = getGlobal();
       if (g.save_conflict === ba || doc.last_updated !== g.last_updated ||
         !same_document(doc, state_to_docdate(g))) return;
+      backoff = { ba, count: 0 };
       if (retry?.ba === ba) {
         clearTimeout(retry.timer);
         retry = null;
@@ -100,7 +104,7 @@ const write_if_not_changed = (ba: string, doc: DocData) => {
       });
     })
     .catch((e: { code?: string; message?: string }) => {
-      end_write(ba, doc, false);
+      if (!end_write(ba, doc, false)) return;
       if (e instanceof SaveConflict) {
         dev_log("save conflict", e.message);
         on_save_conflict(ba, doc);

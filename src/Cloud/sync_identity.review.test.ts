@@ -11,6 +11,7 @@ import { set_target } from "../Event/fast_drag_manager";
 import { add_multiple_kozane } from "../utils/add_multiple_kozane";
 import { make_copy } from "../utils/make_copy";
 import { save_backup_as_new } from "./LocalBackup";
+import { has_pending_retry } from "./save";
 import {
   deliver, documents, edit_title, hold_next_save, open_board_before_each_test,
 } from "./test-fixtures/board_saves";
@@ -121,5 +122,21 @@ test("a superseded save does not block following a remote change to the already 
   await act(async () => { earlier.release(); });
   expect.soft(documents.get("A")?.title).toBe(theirs.title);
   expect.soft(getGlobal().title).toBe(theirs.title);
+  expect(getGlobal().save_conflict).toBe("");
+});
+
+test("an older transaction failing after the latest edit was committed does not schedule a retry", async () => {
+  const earlier = hold_next_save("A");
+  await edit_title("First");
+  await edit_title("Second");
+  expect(documents.get("A")!.title).toBe("Second");
+  // The transaction has committed, but its snapshot has not arrived.
+  await act(async () => { earlier.fail(); });
+  expect(has_pending_retry("A")).toBe(false);
+  expect(getGlobal().statusBar.type).toBe("done");
+  const theirs = { ...documents.get("A")!, title: "Third from another tab", last_updated: 9 };
+  documents.set("A", theirs);
+  await act(async () => { deliver("A", theirs); });
+  expect(getGlobal().title).toBe(theirs.title);
   expect(getGlobal().save_conflict).toBe("");
 });

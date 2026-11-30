@@ -7,7 +7,8 @@ type TSync = {
   base?: DocData;
   base_is_own: boolean;
   own: Set<DocData>;
-  inflight: number;
+  // Writes whose contents have not yet been confirmed on the server.
+  pending: Set<DocData>;
 };
 
 const boards = new Map<string, TSync>();
@@ -16,7 +17,7 @@ let subscribed_ba = "";
 const of_ba = (ba: string): TSync => {
   let s = boards.get(ba);
   if (s === undefined) {
-    s = { base_is_own: false, own: new Set(), inflight: 0 };
+    s = { base_is_own: false, own: new Set(), pending: new Set() };
     boards.set(ba, s);
   }
   return s;
@@ -25,7 +26,7 @@ const of_ba = (ba: string): TSync => {
 export const subscribe_to_board_versions = (ba: string) => {
   subscribed_ba = ba;
   for (const [other_ba, s] of boards) {
-    if (other_ba !== ba && s.inflight === 0) boards.delete(other_ba);
+    if (other_ba !== ba && s.pending.size === 0) boards.delete(other_ba);
   }
 };
 
@@ -105,10 +106,21 @@ export const version_origin = (ba: string, doc: DocData): "base" | "own" | "othe
   return "other";
 };
 
+// Each save sends the whole board. Confirmation of a newer edit also
+// settles earlier requests, even if their transaction callbacks run later.
+const confirm_writes_through = (s: TSync, doc: DocData) => {
+  for (const pending of s.pending) {
+    if (pending.last_updated < doc.last_updated || same_document(pending, doc)) {
+      s.pending.delete(pending);
+    }
+  }
+};
+
 export const note_own_snapshot = (ba: string, doc: DocData) => {
   const s = of_ba(ba);
   s.base = snapshot_document(doc);
   s.base_is_own = true;
+  confirm_writes_through(s, doc);
   // Own commits advance last_updated, and one listener delivers in commit
   // order. Earlier own snapshots have been delivered or skipped by now.
   for (const sent of s.own) {
@@ -119,16 +131,22 @@ export const note_own_snapshot = (ba: string, doc: DocData) => {
 export const begin_write = (ba: string, doc: DocData) => {
   const s = of_ba(ba);
   s.own.add(doc);
-  s.inflight++;
+  s.pending.add(doc);
 };
 
+export const is_write_pending = (ba: string, doc: DocData) =>
+  boards.get(ba)?.pending.has(doc) === true;
+
 export const end_write = (ba: string, doc: DocData, wrote: boolean) => {
-  const s = of_ba(ba);
+  const s = boards.get(ba);
+  if (!s) return false;
+  const was_pending = s.pending.delete(doc);
+  if (was_pending && wrote) confirm_writes_through(s, doc);
   if (!wrote) s.own.delete(doc);
-  s.inflight--;
-  if (s.inflight === 0 && ba !== subscribed_ba) boards.delete(ba);
+  if (s.pending.size === 0 && ba !== subscribed_ba) boards.delete(ba);
+  return was_pending;
 };
-export const has_write_in_flight = (ba: string) => (boards.get(ba)?.inflight ?? 0) > 0;
+export const has_write_in_flight = (ba: string) => (boards.get(ba)?.pending.size ?? 0) > 0;
 
 // for tests
 export const reset_sync_version = () => {
