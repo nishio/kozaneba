@@ -16,6 +16,8 @@ import { updateGlobal } from "../../Global/updateGlobal";
 import { get_group_title } from "../../Group/Group";
 import { GroupItem } from "../../Group/GroupItem";
 import { move_front } from "../../utils/move_front";
+import { remove_empty_untitled_groups } from "../../utils/remove_empty_untitled_groups";
+import { forget_missing_ids } from "../../utils/forget_missing_ids";
 
 const is_item_id = (id: string): id is TItemId => {
   const g = getGlobal();
@@ -37,11 +39,15 @@ export const EditGroupTitleDialog = () => {
     const multiline = textarea.current.value;
 
     if (is_item_id(id)) {
+      let survivor: TItemId | null = id;
       updateGlobal((g) => {
         const x = get_item(g, id);
+        if (x.text === multiline) return;
         x.text = multiline;
+        survivor = remove_empty_untitled_groups(g, id);
+        if (survivor !== id) forget_missing_ids(g);
       });
-      move_front(id);
+      if (survivor !== null) move_front(survivor);
       mark_local_changed();
       close_menu_and_dialog();
     }
