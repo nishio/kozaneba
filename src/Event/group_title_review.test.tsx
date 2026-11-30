@@ -8,6 +8,7 @@ import { INITIAL_GLOBAL_STATE } from "../Global/initializeGlobalState";
 import { TGroupItem } from "../Global/TGroupItem";
 import { TItem } from "../Global/TItem";
 import { TItemId } from "../Global/TItemId";
+import { get_global_position } from "../dimension/get_global_position";
 import { get_group_bounding_box } from "../dimension/get_group_bounding_box";
 import { TWorldCoord } from "../dimension/world_to_screen";
 
@@ -70,7 +71,10 @@ test("after erasing a nested group's title, the line to the parent still touches
     return Number(line.getAttribute("x1"));
   };
   expect(lineStart()).toBe(frameLeft());
+  const remainingPosition = get_global_position(id("remaining"), getGlobal());
   eraseTitle();
+  expect(getGlobal().itemStore.G).toBeUndefined();
+  expect(get_global_position(id("remaining"), getGlobal())).toEqual(remainingPosition);
   expect(lineStart()).toBe(frameLeft());
 });
 

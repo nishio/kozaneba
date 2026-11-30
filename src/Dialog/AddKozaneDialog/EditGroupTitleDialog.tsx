@@ -16,6 +16,7 @@ import { updateGlobal } from "../../Global/updateGlobal";
 import { get_group_title } from "../../Group/Group";
 import { TGroupItem } from "../../Global/TGroupItem";
 import { move_front } from "../../utils/move_front";
+import { normalize_group_position } from "../../utils/normalize_group_position";
 import { remove_empty_untitled_groups } from "../../utils/remove_empty_untitled_groups";
 import { forget_missing_ids } from "../../utils/forget_missing_ids";
 
@@ -48,7 +49,10 @@ const GroupTitleForm = ({ group }: { group: TGroupItem }) => {
         if (x.text === multiline) return;
         x.text = multiline;
         survivor = remove_empty_untitled_groups(g, id, { keepConnectedGroups: true });
-        if (survivor !== id) forget_missing_ids(g);
+        if (survivor !== id) {
+          if (survivor !== null) normalize_group_position(survivor, g);
+          forget_missing_ids(g);
+        }
       });
       if (survivor !== null) move_front(survivor);
       mark_local_changed();
