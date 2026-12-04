@@ -143,7 +143,6 @@ export const create_ba = functions.https.onRequest(async (req, res) => {
     last_updated = 0,
     anyone_writable = true,
     title = "",
-    writers = [],
     annotations = [],
   } = state;
   const docdata = {
@@ -153,7 +152,10 @@ export const create_ba = functions.https.onRequest(async (req, res) => {
     last_updated,
     anyone_writable,
     title,
-    writers,
+    // Nobody signs in here, so the caller may not choose writers: a client
+    // cannot create a ba listing someone else (firestore.rules), and the
+    // Admin SDK skips the rules. The first signed-in editor takes writers[0].
+    writers: [],
     annotations,
   };
   const writeResult = await getFirestore().collection("ba").add(docdata);
