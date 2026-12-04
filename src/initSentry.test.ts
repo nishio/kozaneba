@@ -171,4 +171,34 @@ describe("initSentry: what is sent to Sentry", () => {
     window.dispatchEvent(new MessageEvent("message", { data: "__sentry_reportdialog_closed__" }));
     await vi.waitFor(() => expect(getGlobal().disableHotKey).toBe(false));
   });
+
+  // The URL hash holds the ba id (#edit=<id>, #view=<id>), and anyone who
+  // knows the id of an anyone_writable ba can edit it (see sentry_context).
+  // The SDK collects location.href by itself: request.url of an event,
+  // from/to of a navigation breadcrumb, and url.full of a segment span.
+  // The whole envelope is searched, so a new place the SDK puts the URL in
+  // also fails this test.
+  test.each([
+    ["edit=secret-ba-id", "#edit"],
+    ["view=secret-ba-id", "#view"],
+    ["blank&record=secret-ba-id", "#blank&record"],
+    ["secret-ba-id", ""],
+  ])("the ba id in the URL hash #%s is not sent (only %j is)", async (hash, kept) => {
+    window.location.hash = hash;
+    // browsers fire popstate on a hash change; jsdom does not
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    Sentry.startInactiveSpan({ name: "span-for-hash-test", forceTransaction: true }).end();
+    // a new message each time, or the Dedupe integration drops the event
+    Sentry.captureException(new Error(`boom-for-hash ${kept}`));
+    await Sentry.flush(2000);
+    window.location.hash = "";
+
+    const sentText = JSON.stringify(sent.envelopes);
+    expect(sentText).toContain("boom-for-hash");
+    expect(sentText).toContain("span-for-hash-test");
+    expect(sentText).toContain('"url.full"');
+    expect(sentText).not.toContain("secret-ba-id");
+    const event = theSentEvent() as SentEvent & { request?: { url?: string } };
+    expect(event.request?.url).toBe(`${window.location.origin}/${kept}`);
+  });
 });
