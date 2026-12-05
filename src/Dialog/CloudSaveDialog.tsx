@@ -11,9 +11,22 @@ import { ensureFirebaseUiCss } from "../Cloud/ensureFirebaseUiCss";
 import { signInAsAnonymousUser } from "../Cloud/signInAsAnonymousUser";
 import { close_menu_and_dialog } from "../utils/close_menu";
 import { initial_save } from "../Cloud/initial_save";
+import { can_write, is_cloud } from "../utils/can_write";
 import { useEffect } from "react";
 import { GoogleAuthProvider } from "../Cloud/init_firebase";
 import { dev_log } from "../utils/dev";
+
+// After signing in, save where the user is. On a Ba the user can write (one
+// opened from a link while anyone_writable), LocalChangeWatcher saves the edit
+// into that Ba once the user is set, and the user becomes one of its writers.
+// initial_save makes a new Ba: it is for a board that is not on the cloud yet,
+// and for a view-only Ba (the main menu saves it as a new Ba of the user's).
+// Calling it on a writable shared Ba moved the tab to a new Ba of its own, so
+// later edits never reached the shared one.
+const save_after_sign_in = () => {
+  if (!(is_cloud() && can_write())) initial_save();
+  close_menu_and_dialog();
+};
 
 export const CloudSaveDialog = () => {
   const [dialog] = useGlobal("dialog");
@@ -26,10 +39,7 @@ export const CloudSaveDialog = () => {
     close_menu_and_dialog();
   };
   const onContinue = () => {
-    signInAsAnonymousUser().then(() => {
-      initial_save();
-      close_menu_and_dialog();
-    });
+    signInAsAnonymousUser().then(save_after_sign_in);
   };
   useEffect(() => {
     if (!open) return;
@@ -42,8 +52,7 @@ export const CloudSaveDialog = () => {
       signInFlow: "popup",
       callbacks: {
         signInSuccessWithAuthResult: () => {
-          initial_save();
-          close_menu_and_dialog();
+          save_after_sign_in();
           return false; // mean: no redirect
         },
       },
