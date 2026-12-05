@@ -100,7 +100,9 @@ export const get_scrapbox_page = functions.https.onRequest((req, res) => {
   fetch(apiUrl)
       .then((response) => response.text())
       .then((text) => {
-        res.send(text);
+        // The page is written by whoever owns it; as a string, res.send would
+        // serve it as text/html and run a <script> in it on this origin.
+        res.type("application/json").send(text);
       })
       .catch((error) => {
         res.status(502).json({error: String(error)});
