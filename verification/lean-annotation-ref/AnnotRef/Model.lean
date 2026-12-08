@@ -88,12 +88,16 @@ def setAttr (k : Nat) (ls : List Line) : List Line :=
   ls.modify k fun l => { l with attr := l.attr + 1 }
 
 /-- `update_annotation_after_deletion(g, d)`：アイテム `d` を消すと、`d` を含む線の items から
-最初の `d` を取り除き（heads も同じ位置を取り除く）、items が 2 未満になった線を消す
+すべての `d` を取り除き（heads も同じ位置を取り除く）、items が 2 未満になった線を消す
 （`d` を含まない線も、2 未満なら消える）。 -/
 def deleteItem (d : ItemId) (ls : List Line) : List Line :=
   ls.filterMap fun l =>
-    let it := if l.items.contains d then l.items.erase d else l.items
+    let it := l.items.filter (· != d)
     if it.length < 2 then none else some { l with items := it }
+
+-- 公開 API で作れる重複端点。2 点残る線は元の順で残り、1 点しか残らない線は消える。
+example : deleteItem 0 [{ id := 4, items := [0, 1, 0, 2] }, { id := 5, items := [0, 0, 1] }] =
+    [{ id := 4, items := [1, 2] }] := by decide
 
 /-- `handle_making_line` の "delete"：2 点の線のうち、`s`–`e` をどちら向きにでも結ぶものを全部消す -/
 def deletePair (s e : ItemId) (ls : List Line) : List Line :=

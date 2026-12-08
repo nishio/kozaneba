@@ -8,7 +8,7 @@ import {
 } from "../dimension/world_to_screen";
 import { dev_log } from "../utils/dev";
 import { get_client_pos } from "./get_client_pos";
-import { TInputEvent } from "./input_event";
+import { TInputEvent, uses_touch_slop, within_touch_slop } from "./input_event";
 
 let _target: HTMLElement | null;
 let _mouse_down_point = [0, 0] as TScreenCoord;
@@ -17,9 +17,7 @@ let _is_mousemoved = false;
 let _is_dragging = false;
 // Pointers captured on #canvas (one per finger during a pinch).
 const _captured = new Set<number>();
-// A touch or pen that moves less than this is still a tap (a finger jitters).
-const TOUCH_SLOP_PX = 8;
-let _pointer_type = "mouse";
+let _uses_touch_slop = false;
 
 export const capture_pointer_id_on_canvas = (pointer_id: number) => {
   const canvas = document.getElementById("canvas");
@@ -59,12 +57,9 @@ export const pointer_id_of = (event: TInputEvent<Element>) =>
   "pointerId" in event ? event.pointerId : undefined;
 
 const is_within_touch_slop = (event: TInputEvent<Element>) => {
-  if (_is_mousemoved || _pointer_type === "mouse") return false;
+  if (_is_mousemoved || !_uses_touch_slop) return false;
   const [x, y] = get_client_pos(event);
-  return (
-    Math.hypot(x - _mouse_down_point[0], y - _mouse_down_point[1]) <
-    TOUCH_SLOP_PX
-  );
+  return within_touch_slop(x - _mouse_down_point[0], y - _mouse_down_point[1]);
 };
 
 export const set_target = <T extends HTMLElement>(event: TInputEvent<T>) => {
@@ -84,8 +79,7 @@ export const set_target = <T extends HTMLElement>(event: TInputEvent<T>) => {
 
   _is_mousemoved = false;
   _is_dragging = true;
-  _pointer_type =
-    "pointerType" in event && event.pointerType ? event.pointerType : "mouse";
+  _uses_touch_slop = uses_touch_slop(event);
 };
 
 export const reset_target = () => {
