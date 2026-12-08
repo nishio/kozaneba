@@ -12,10 +12,10 @@ import {
 } from "./test-fixtures/board_saves";
 import * as firestore from "./test-fixtures/fake_board_firestore";
 
-// Counterexamples of the Quint model of saving (jobs/v-save-lean-quint/quint/
-// model/save.qnt), against the real watcher, save, subscription, retry timer,
-// Make Copy and save_backup_as_new, with the in-memory Firestore of
-// test-fixtures. The same file runs on main 3ffb7b1 and on fixes-on-main.
+// Counterexamples of a Quint model of saving (2026-12-09), against the real
+// watcher, save, subscription, retry timer, Make Copy and save_backup_as_new,
+// with the in-memory Firestore of test-fixtures. The same file was run on
+// main 3ffb7b1 and on these fixes.
 vi.mock("./init_firebase", async () => {
   const f = await import("./test-fixtures/fake_board_firestore");
   return { db: f.db, auth: f.auth };
