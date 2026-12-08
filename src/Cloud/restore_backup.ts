@@ -15,12 +15,19 @@ import { state_to_docdate } from "./state_to_docdate";
 // The current contents are backed up first, so a restore can be undone from
 // the same list.
 export const restore_backup = async (id: number): Promise<boolean> => {
-  const doc = await get_backup_doc(id);
-  if (doc === null) return false;
+  const { cloud_ba, last_updated } = getGlobal();
+  const still_current = () => {
+    const g = getGlobal();
+    return g.cloud_ba === cloud_ba && g.last_updated === last_updated;
+  };
+  const doc = await get_backup_doc(id, cloud_ba);
+  if (doc === null || !still_current()) return false;
   const { state: restored, nest_report } = read_doc(doc);
-  const g = getGlobal();
-  await add_backup(g.cloud_ba, state_to_docdate(g));
-  await setGlobal({
+  const undo_id = await add_backup(cloud_ba, state_to_docdate(getGlobal()), Date.now(), "before_restore");
+  if (undo_id === null || !still_current()) return false;
+  // ReactN applies object updates synchronously. Mark the new version in
+  // this same turn so another pending Load sees the replacement.
+  setGlobal({
     itemStore: restored.itemStore ?? {},
     drawOrder: restored.drawOrder ?? [],
     annotations: restored.annotations ?? [],

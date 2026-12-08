@@ -42,7 +42,7 @@ vi.mock("../initSentry", () => ({ Sentry: fake.sentry }));
 vi.mock("../utils/fit_to_contents", () => ({ fit_to_contents: () => ({}) }));
 vi.mock("./backup_store", () => ({
   get_backup_doc: async () => fake.state.backup,
-  add_backup: async () => {},
+  add_backup: async () => 2,
   backup_if_enabled: () => {},
 }));
 
