@@ -30,6 +30,7 @@ lake build && .lake/build/bin/check  # 合わせて 30 秒ほど（検査は約 
 | `add_arrow` | `append`：末尾に足す |
 | `EditAnnotationDialog` の Delete | `deleteLine`：`filter((_, i) => i !== index)` |
 | ラベル・太さ・不透明度・矢印の大きさ・向きの反転（`heads` だけ） | `setAttr`：`items` を変えない |
+| 行内ラベルの Enter とフォーカス移動による確定 | `commitInlineLabel_unchanged`：入力が開いた時の文字列と同じなら、途中で他端末から受信した線の全フィールドを保つ。変更があれば `commitInlineLabel` は新しい属性を適用する |
 | `update_annotation_after_deletion`（アイテムの削除） | `deleteItem`：削除したアイテムの端点をすべて取り除き、残りが 2 点未満の線を消す |
 | `handle_making_line` の "delete" | `deletePair`：2 点を（どちら向きでも）結ぶ線を全部消す |
 | （アプリはしない） | `prepend`（先頭に足す）、`swap`（隣と入れ替える） |
@@ -42,7 +43,9 @@ lake build && .lake/build/bin/check  # 合わせて 30 秒ほど（検査は約 
 
 捨てたもの:
 
-- 線の描画、当たり判定、ダブルタップの判定（`lineLabelLastTap` は位置で引くが、300ms の間のこと）。
+- 線の図形の計算、当たり判定、ダブルタップの判定。`resolveInline` には各線が描画されたかを渡す。
+  参照先が残っていても非表示なら行内編集を閉じることを `resolveInline_hidden` で証明する。
+  グループを閉じると線が非表示になり、次の Enter でこざねを追加できることはアプリのテストで確認する。
 - 描画とイベントの間に保存が届く隙（ハンドラは最後の描画の `annotations` と位置で参照を作るので、
   両者は食い違わない）。
 - 全数検査の線の候補は同じアイテムを 2 度含まない。`API.add_arrow` や JSON の読み込みで作れる

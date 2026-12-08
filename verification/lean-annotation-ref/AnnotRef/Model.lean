@@ -71,6 +71,17 @@ def resolveF (ls : List Line) (r : RefF) : Option Nat :=
   let m := sameIdx ls r.items
   if m.length = r.count then m[r.nth]? else none
 
+/-- 行内編集を続ける線の位置。`rendered i` は描画時にその線の要素が返ったことを表す。 -/
+def resolveInline (ls : List Line) (r : RefF) (rendered : Nat → Bool) : Option Nat :=
+  match resolveF ls r with
+  | some i => if rendered i then some i else none
+  | none => none
+
+theorem resolveInline_hidden (ls : List Line) (r : RefF) (rendered : Nat → Bool) (i : Nat)
+    (resolved : resolveF ls r = some i) (hidden : rendered i = false) :
+    resolveInline ls r rendered = none := by
+  simp [resolveInline, resolved, hidden]
+
 /-! ## 別のクライアントの保存（線の配列を丸ごと置き換える）
 
 相手のクライアントが行う操作を、そのまま配列の変換として写す。新しい線の `id` は `fresh`。 -/
@@ -86,6 +97,16 @@ def deleteLine (k : Nat) (ls : List Line) : List Line := ls.eraseIdx k
 `items` は変えない。 -/
 def setAttr (k : Nat) (ls : List Line) : List Line :=
   ls.modify k fun l => { l with attr := l.attr + 1 }
+
+/-- 行内ラベルの確定。対象を解決できた場合の最新の線を受け取る。
+`editedAttr` は入力を trim し、空ならラベルを取り除いた後の属性を表す。 -/
+def commitInlineLabel (opened input : String) (editedAttr : Nat) (latest : Line) : Line :=
+  if input = opened then latest else { latest with attr := editedAttr }
+
+/-- 入力が開始時の値に戻っていれば、その間に受信した線をそのまま保つ。 -/
+theorem commitInlineLabel_unchanged (opened : String) (editedAttr : Nat) (latest : Line) :
+    commitInlineLabel opened opened editedAttr latest = latest := by
+  simp [commitInlineLabel]
 
 /-- `update_annotation_after_deletion(g, d)`：アイテム `d` を消すと、`d` を含む線の items から
 すべての `d` を取り除き（heads も同じ位置を取り除く）、items が 2 未満になった線を消す
