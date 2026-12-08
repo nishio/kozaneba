@@ -100,8 +100,7 @@ const rename_while_copying = async () => {
 };
 
 // Answer 1: the copy is what the screen showed when it opened.
-// 既知の失敗（2026-12-09）: コピーの作成を待つ間の編集（物理演算の移動を含む）をどの盤面に入れるかは未決。下の「保存済みの間は一致」と組で、案 1（コピーに入れる）なら両方通る。
-test.fails("an edit made while the copy is being created stays on the copy's screen and is saved to the copy", async () => {
+test("an edit made while the copy is being created stays on the copy's screen and is saved to the copy", async () => {
   await rename_while_copying();
   await act(async () => { deliver("B", documents.get("B")!); });
 
@@ -112,8 +111,7 @@ test.fails("an edit made while the copy is being created stays on the copy's scr
 // Answer 2: the copy is what was sent when Make Copy was pressed. Then the
 // copy's screen must not show a title that the copy on the server lacks while
 // the status bar says it is saved.
-// 既知の失敗（2026-12-09）: 上と同じ未決。
-test.fails("while the copy shows saved, its screen matches the copy on the server", async () => {
+test("while the copy shows saved, its screen matches the copy on the server", async () => {
   await rename_while_copying();
   const before_first_snapshot = { saved: shows_saved(), title: getGlobal().title };
   await act(async () => { deliver("B", documents.get("B")!); });

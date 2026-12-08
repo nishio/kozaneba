@@ -39,8 +39,11 @@ export const save_new = (data: DocData, backup_state?: Partial<State>) => {
         Object.assign(g, { title: "", annotations: [], scrapbox: "", last_updated: 0 }, backup_state);
         g.is_local_change = false;
         forget_missing_ids(g);
-      } else if (g.title === title_before_creation) {
-        g.title = doc.title;
+      } else {
+        if (g.title === title_before_creation) g.title = doc.title;
+        // Edits made while waiting (physics moves too) went to the original
+        // board. What is on the screen becomes the new board: save it there.
+        if (g.last_updated !== doc.last_updated) g.is_local_change = true;
       }
       // The document sent at creation is the base for any intervening edit.
       note_server_version(docRef.id, doc);
