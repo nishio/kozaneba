@@ -114,7 +114,7 @@ const write_if_not_changed = (ba: string, doc: DocData) => {
       });
     })
     .catch((e: { code?: string; message?: string }) => {
-      if (!end_write(ba, doc, false)) return;
+      if (!end_write(ba, doc, false, e.code !== undefined && TRANSIENT.has(e.code))) return;
       if (e instanceof SaveConflict) {
         dev_log("save conflict", e.message);
         on_save_conflict(ba, doc);

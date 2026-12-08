@@ -156,12 +156,16 @@ export const begin_write = (ba: string, doc: DocData) => {
 export const is_write_pending = (ba: string, doc: DocData) =>
   boards.get(ba)?.pending.has(doc) === true;
 
-export const end_write = (ba: string, doc: DocData, wrote: boolean) => {
+// may_have_written: a transient error can arrive after the write reached the
+// server (the SDK's own retries all failed after the first one committed).
+// Keep the document as this tab's own, so its snapshot is not taken for
+// another device's version and turned into a conflict.
+export const end_write = (ba: string, doc: DocData, wrote: boolean, may_have_written = false) => {
   const s = boards.get(ba);
   if (!s) return false;
   const was_pending = s.pending.delete(doc);
   if (was_pending && wrote) confirm_writes_through(s, doc);
-  if (!wrote) s.own.delete(doc);
+  if (!wrote && !may_have_written) s.own.delete(doc);
   if (s.pending.size === 0 && ba !== subscribed_ba) boards.delete(ba);
   return was_pending;
 };
