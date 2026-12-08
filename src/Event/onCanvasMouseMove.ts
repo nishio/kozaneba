@@ -4,6 +4,7 @@ import { updateGlobal } from "../Global/updateGlobal";
 import { dev_log } from "../utils/dev";
 import { clear_drop_group_highlight, update_drop_group_highlight } from "./drop_target";
 import { move_target, move_target_on_screen } from "./fast_drag_manager";
+import { resize_selection } from "./finish_selecting";
 import { get_client_pos } from "./get_client_pos";
 import { should_ignore_compat_mouse_event, TInputEvent } from "./input_event";
 import { pinch_pointer_move } from "./pinch_gesture";
@@ -25,8 +26,7 @@ export const onCanvasMouseMove = (
     clear_drop_group_highlight();
     dev_log(`g.mouseState === "selecting"`);
     updateGlobal((g) => {
-      g.selectionRange.width = last_mouse_position[0] - g.selectionRange.left;
-      g.selectionRange.height = last_mouse_position[1] - g.selectionRange.top;
+      resize_selection(g.selectionRange, last_mouse_position);
     });
   } else if (g.drag_target === "selection") {
     dev_log(`g.drag_target === "selection"`);

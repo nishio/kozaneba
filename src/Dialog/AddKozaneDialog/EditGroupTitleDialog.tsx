@@ -5,8 +5,8 @@ import {
   DialogContent,
   DialogTitle,
 } from "@mui/material";
-import React, { createRef } from "react";
-import { getGlobal, useGlobal } from "reactn";
+import React, { useRef, useState } from "react";
+import { getGlobal, setGlobal, useGlobal } from "reactn";
 import { finishButtons } from "../../App/hotKey";
 import { close_menu_and_dialog } from "../../utils/close_menu";
 import { mark_local_changed } from "../../utils/mark_local_changed";
@@ -14,47 +14,52 @@ import { get_item } from "../../utils/get_item";
 import { TItemId } from "../../Global/TItemId";
 import { updateGlobal } from "../../Global/updateGlobal";
 import { get_group_title } from "../../Group/Group";
-import { GroupItem } from "../../Group/GroupItem";
+import { TGroupItem } from "../../Global/TGroupItem";
 import { move_front } from "../../utils/move_front";
-
-const is_item_id = (id: string): id is TItemId => {
-  const g = getGlobal();
-  return id in g.itemStore;
-};
+import { normalize_group_position } from "../../utils/normalize_group_position";
+import { remove_empty_untitled_groups } from "../../utils/remove_empty_untitled_groups";
+import { forget_missing_ids } from "../../utils/forget_missing_ids";
 
 export const EditGroupTitleDialog = () => {
-  const [dialog, setDialog] = useGlobal("dialog");
+  const [dialog] = useGlobal("dialog");
+  const [id] = useGlobal("clicked_target");
+  if (dialog !== "EditGroupTitle") return null;
+  const group = getGlobal().itemStore[id];
+  if (group?.type !== "group") return null;
+  return <GroupTitleForm key={id} group={group} />;
+};
 
-  const textarea = createRef<HTMLTextAreaElement>();
-  const open = dialog === "EditGroupTitle";
+const GroupTitleForm = ({ group }: { group: TGroupItem }) => {
+  const { id } = group;
+  // A textarea presents CRLF and CR from an imported title as LF.
+  const [initialTitle] = useState(() => get_group_title(group).replace(/\r\n?/g, "\n"));
+  const textarea = useRef<HTMLTextAreaElement>(null);
   const onClose = () => {
-    setDialog("");
+    setGlobal({ dialog: "" });
   };
 
   const onEditGroupTitle = () => {
     if (textarea.current === null) return;
-    if (!open) return;
     const multiline = textarea.current.value;
-
-    if (is_item_id(id)) {
+    // The board can receive a different title while this form is open.
+    if (multiline !== initialTitle && getGlobal().itemStore[id]?.type === "group") {
+      let survivor: TItemId | null = id;
       updateGlobal((g) => {
         const x = get_item(g, id);
+        if (x.text === multiline) return;
         x.text = multiline;
+        survivor = remove_empty_untitled_groups(g, id, { keepConnectedGroups: true });
+        if (survivor !== id) {
+          if (survivor !== null) normalize_group_position(survivor, g);
+          forget_missing_ids(g);
+        }
       });
-      move_front(id);
+      if (survivor !== null) move_front(survivor);
       mark_local_changed();
-      close_menu_and_dialog();
     }
+    close_menu_and_dialog();
   };
   finishButtons["EditGroupTitleDialog"] = onEditGroupTitle;
-
-  if (!open) {
-    return null;
-  }
-  const g = getGlobal();
-  const id = g.clicked_target;
-  const group = g.itemStore[id] as GroupItem;
-  const text = get_group_title(group);
 
   const fullScreen = false;
   // It was true, good for edit large contents
@@ -62,7 +67,7 @@ export const EditGroupTitleDialog = () => {
   // It might better to be changeable in future.
   return (
     <Dialog
-      open={open}
+      open
       fullWidth={true}
       fullScreen={fullScreen}
       onClose={onClose}
@@ -84,7 +89,7 @@ export const EditGroupTitleDialog = () => {
               rows={1}
               data-testid="textarea"
               ref={textarea}
-              defaultValue={text}
+              defaultValue={initialTitle}
             />
           </div>
         </div>

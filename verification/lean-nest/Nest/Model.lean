@@ -163,5 +163,29 @@ def cleanupChain (s : Board) : List (ItemId × Loc) → Board
   | [] => s
   | (p, ploc) :: rest => if s.isEmptyUntitled p then (s.removeItem ploc p).cleanupChain rest else s
 
+/-- 題を消した直後の片付け。線の端点になっている最初のグループを残す。 -/
+def cleanupAfterTitleErase (s : Board) (chain : List (ItemId × Loc))
+    (isEndpoint : ItemId → Bool) : Board :=
+  s.cleanupChain (chain.takeWhile fun entry => !isEndpoint entry.1)
+
+-- 無題の親 0 の中で、空の子 1 の題を消した直後。
+private def nestedAfterTitleErase (isEndpoint : ItemId → Bool) : Board :=
+  let s : Board := {
+    n := 2, roots := [0]
+    store := fun | 0 => some ⟨true, false, [1]⟩ | 1 => some ⟨true, false, []⟩ | _ => none }
+  s.cleanupAfterTitleErase [(1, some 0), (0, none)] isEndpoint
+
+example :
+    let s := nestedAfterTitleErase (· == 1)
+    s.roots = [0] ∧ s.children 0 = [1] ∧ (s.store 1).isSome := by decide
+
+example :
+    let s := nestedAfterTitleErase (· == 0)
+    s.roots = [0] ∧ s.store 0 = some ⟨true, false, []⟩ ∧ s.store 1 = none := by decide
+
+example :
+    let s := nestedAfterTitleErase (fun _ => false)
+    s.roots = [] ∧ s.store 0 = none ∧ s.store 1 = none := by decide
+
 end Board
 end Nest

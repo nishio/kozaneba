@@ -11,9 +11,11 @@ import { dev_log } from "../utils/dev";
 import { has_pending_retry, on_save_conflict } from "./save";
 import { state_to_docdate } from "./state_to_docdate";
 import {
-  as_version,
+  same_document,
+  version_origin,
+  note_own_snapshot,
+  subscribe_to_board_versions,
   has_write_in_flight,
-  is_own_version,
   note_server_version,
 } from "./sync_version";
 import { can_write } from "../utils/can_write";
@@ -27,6 +29,7 @@ export const set_up_read_subscription = (ba: string) => {
   // save_new and Blank's effect both subscribe; keep only one live listener,
   // otherwise the old ba keeps writing into the current one (Make Copy).
   stop_current_subscription();
+  subscribe_to_board_versions(ba);
   unsubscribe = db.collection("ba").doc(ba).onSnapshot((doc: DocSnap) => {
       if (getGlobal().cloud_ba !== ba) {
         // This subscription is for a ba the client no longer shows. Applying
@@ -50,21 +53,30 @@ export const set_up_read_subscription = (ba: string) => {
       const { state: server, nest_report } = read_doc(data);
       const local_latest = getGlobal().last_updated;
       const server_latest = server.last_updated;
-      // the version as stored (read_doc may clamp last_updated)
-      const version = as_version(data.last_updated);
+      // Compare the document as stored, before read_doc repairs old data.
+      const origin = version_origin(ba, data);
       if (server_latest === undefined) {
         dev_log("no valid last_updated in server data");
-      } else if (server_latest === local_latest) {
+      } else if (origin === "own" || (origin === "base" && server_latest === local_latest)) {
+        const matches_local = server_latest === local_latest && (
+          (origin === "base" && !has_unsaved_local_changes(ba)) ||
+          same_document(state_to_docdate(getGlobal()), data)
+        );
         adopt_server_permissions(server);
-        note_server_version(ba, version);
-        dev_log("no need to update");
-      } else if (is_own_version(ba, version)) {
+        if (origin === "own" && !doc.metadata.hasPendingWrites) note_own_snapshot(ba, data);
+        // A repeated base or older own ack can arrive during the next edit.
+        // It confirms only the content actually sent.
+        if (!matches_local) return;
+      } else if (
+        has_unsaved_local_changes(ba) ||
+        // The base this tab started from, while the tab has saved past it:
+        // the first snapshot of a new board arriving after this tab's own
+        // save to it. Following it would undo the saved edit and forget this
+        // tab's own writes, so that the next save would be taken for a conflict.
+        (origin === "base" && local_latest !== undefined && server_latest < local_latest)
+      ) {
         adopt_server_permissions(server);
-        // the ack of an older save of this tab; a newer edit is being saved
-        dev_log("ack of an older own save");
-        return;
-      } else if (has_unsaved_local_changes(ba)) {
-        adopt_server_permissions(server);
+        if (origin === "base") return; // an unchanged base during a newer edit
         // Someone else saved while this tab has changes not on the server.
         // Replacing the local state would drop them silently (D3).
         console.warn("the server has a version from elsewhere; keeping local changes");
@@ -80,7 +92,7 @@ export const set_up_read_subscription = (ba: string) => {
         report_nest_repair(nest_report, "snapshot", ba);
         updateGlobal(forget_missing_ids);
         setGlobal(fit_to_contents());
-        note_server_version(ba, version);
+        note_server_version(ba, data);
         // the state before the first local edit, so that it can be restored
         if (can_write()) backup_if_enabled(ba, data);
       }

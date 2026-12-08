@@ -1,11 +1,10 @@
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useLayoutEffect } from "react";
 import { getGlobal, useGlobal } from "reactn";
 import { updateGlobal } from "../../Global/updateGlobal";
 import { resolve_annotation_ref } from "../../utils/annotation_ref";
 import { get_items_bounding_box } from "../../dimension/get_group_bounding_box";
-import { TAnnotation } from "../../Global/TAnnotation";
 import { bounding_box_to_rect } from "../../dimension/bounding_box_to_rect";
-import { LineAnnot, TLineAnnotElements } from "./LineAnnot";
+import { LineAnnot } from "./LineAnnot";
 
 const get_contents_bound = () => {
   const g = getGlobal();
@@ -19,13 +18,18 @@ const get_contents_bound = () => {
 export const AnnotationLayer = ({ children }: { children?: ReactNode }) => {
   const [g] = useGlobal();
 
-  // The line being edited inline is gone (another client's save, or its
-  // kozane was deleted): close the editor and give the hot keys back.
+  const elements = g.annotations.map((a, index) =>
+    a.type === "line" ? LineAnnot(g, a, index) : null
+  );
+  const editing_index = resolve_annotation_ref(
+    g.annotations,
+    g.editing_line_label?.target ?? null
+  );
+  // A line inside a closed group may still resolve but draw no editor.
   const editing_target_gone =
     g.editing_line_label !== null &&
-    resolve_annotation_ref(g.annotations, g.editing_line_label.target) ===
-      null;
-  useEffect(() => {
+    (editing_index === null || elements[editing_index] === null);
+  useLayoutEffect(() => {
     if (!editing_target_gone) return;
     updateGlobal((draft) => {
       draft.editing_line_label = null;
@@ -33,13 +37,6 @@ export const AnnotationLayer = ({ children }: { children?: ReactNode }) => {
     });
   }, [editing_target_gone]);
 
-  const elements = g.annotations.flatMap((a: TAnnotation, index) => {
-    if (a.type === "line") {
-      const e = LineAnnot(g, a, index);
-      return e === null ? [] : [e];
-    }
-    return [];
-  }) as TLineAnnotElements[];
   const b = get_contents_bound();
   const r = bounding_box_to_rect(b);
   const layer = (content: ReactNode, testid: string) => (
@@ -63,12 +60,12 @@ export const AnnotationLayer = ({ children }: { children?: ReactNode }) => {
   return (
     <>
       {layer(
-        elements.map((e) => e.hit),
+        elements.map((e) => e?.hit),
         "annotation-hit-layer"
       )}
       {children}
       {layer(
-        elements.map((e) => e.visual),
+        elements.map((e) => e?.visual),
         "annotation-layer"
       )}
     </>

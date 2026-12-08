@@ -4,9 +4,12 @@
 src/utils/annotation_ref.ts 5e2e7d72028580f6ddf2b1829f588d360daf374c 4ff6400（Model.lean の resolve / refOf）
 src/utils/annotation_ref.ts 71e9ee4f9ae55ee865e2523c1b20eae75f73f914 この PR（Model.lean の resolveF / refOfF）
 src/utils/update_annotation_after_deletion.tsx af52589596edd3a282eb25d482cb40de859b4b8d 4ff6400
+src/utils/update_annotation_after_deletion.tsx 6a30196251c33f8dd50cdee54ba0059e006a512f 重複端点の削除（Model.lean の deleteItem）
 src/Event/handle_making_line.ts d10f6bfed586bcfa01a44c908989d5eac57cb085 4ff6400
 src/API/add_arrow.ts 7942fa7af60eccb808d93cd8198eff34120ef639 4ff6400
 src/Dialog/EditAnnotationDialog.tsx ab60e6453970536a8f7c330bf7592e511a447d43 4ff6400
 src/Canvas/Annotation/LineAnnot.tsx 843bf623bfe54ae36ac9b578ccb125ab83ba8a82 4ff6400
 src/Canvas/Annotation/LineAnnot.tsx 5de95220a27d6c2bf75336d44286d5ac1a2c92e4 この PR
+src/Canvas/Annotation/LineAnnot.tsx 0c7fa3fefa055d0987cc0268e01898b5fd9e3024 無変更で行内ラベルを確定した場合（commitInlineLabel）
 src/Canvas/Annotation/AnnotationLayer.tsx e2aeeab34d6969b1547a887a4effaafd369c134e 4ff6400
+src/Canvas/Annotation/AnnotationLayer.tsx 0cc267d00e7b3285ec56c7d7f9b3b831e18fcadb 非表示になった線の行内編集を閉じる条件（resolveInline）

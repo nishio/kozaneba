@@ -80,6 +80,8 @@ export const clear_local_draft = () => {
 export const has_unsaved_work = (g: State = getGlobal()) => {
   if (is_local_ba_with_items(g)) return true;
   if (g.cloud_ba === "") return false;
+  // The watcher may be waiting for physics to stop or the user to sign in.
+  if (g.is_local_change) return true;
   // a write the server has not acknowledged yet, or a failed one
   if (g.statusBar.type === "uploading") return true;
   if (g.save_error !== "") return true;

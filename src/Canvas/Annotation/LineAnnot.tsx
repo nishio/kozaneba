@@ -242,13 +242,14 @@ export const LineAnnot = (
     if (!can_edit_label) return;
     // The inline editor is a single-line <input>, which drops newlines and
     // would save the joined text on blur. Multi-line labels open the dialog.
-    if (current_label.includes("\n")) {
+    if (/[\r\n]/.test(current_label)) {
       openEditDialog();
       return;
     }
     updateGlobal((draft) => {
       draft.editing_line_label = {
         target: ref_of_annotation(g.annotations, annot_index),
+        initial_value: current_label,
         value: current_label,
       };
       draft.disableHotKey = true;
@@ -268,14 +269,16 @@ export const LineAnnot = (
     });
   };
 
-  const commitLabelEdit = (value = editing_value) => {
+  const commitLabelEdit = (value: string) => {
     const label = value.trim();
     let did_change = false;
     updateGlobal((draft) => {
-      const index = resolve_annotation_ref(
-        draft.annotations,
-        draft.editing_line_label?.target ?? null
-      );
+      const edit = draft.editing_line_label;
+      draft.editing_line_label = null;
+      draft.disableHotKey = false;
+      // Another client may have renamed the line while the editor was open.
+      if (edit === null || value === edit.initial_value) return;
+      const index = resolve_annotation_ref(draft.annotations, edit.target);
       const annotation =
         index === null ? undefined : draft.annotations[index];
       if (annotation !== undefined && annotation.type === "line") {
@@ -289,8 +292,6 @@ export const LineAnnot = (
           did_change = true;
         }
       }
-      draft.editing_line_label = null;
-      draft.disableHotKey = false;
     });
     if (did_change) {
       mark_local_changed();

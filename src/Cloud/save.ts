@@ -13,9 +13,10 @@ import {
   as_version,
   begin_write,
   end_write,
-  is_own_version,
-  may_overwrite,
-  note_own_write,
+  is_write_pending,
+  same_document,
+  snapshot_document,
+  version_origin,
 } from "./sync_version";
 
 // Thrown inside the transaction: the server doc is not the version this tab
@@ -27,13 +28,28 @@ class SaveConflict extends Error {}
 export const SAVE_RETRY = { first_ms: 2000, max_ms: 60000 };
 const TRANSIENT = new Set(["unavailable", "deadline-exceeded", "aborted"]);
 let retry: { ba: string; timer: ReturnType<typeof setTimeout> } | null = null;
-let retry_count = 0;
+let backoff = { ba: "", count: 0 };
 
 export const has_pending_retry = (ba: string) => retry !== null && retry.ba === ba;
 
+// A retry reads the currently open board. Keep the original while its
+// unsaved edits are still in memory, before switching to the new board.
+export const back_up_before_switch = (next_ba: string) => {
+  const g = getGlobal();
+  if (g.cloud_ba === next_ba || retry === null || retry.ba !== g.cloud_ba) return;
+  local_save(g.cloud_ba, state_to_docdate(g), true);
+  clearTimeout(retry.timer);
+  retry = null;
+};
+
 export const save = () => {
   dev_log("update save");
-  if (not_login_then_show_dialog()) return;
+  if (not_login_then_show_dialog()) {
+    // A timer or the online event may have consumed the retry. The watcher
+    // keeps this edit protected and submits it when the user signs in.
+    updateGlobal((g) => { g.is_local_change = true; });
+    return;
+  }
   const ba = getGlobal().cloud_ba;
   if (getGlobal().save_conflict === ba) {
     // Do not write while in conflict; keep what this tab has.
@@ -43,48 +59,71 @@ export const save = () => {
   set_status("uploading");
   if_not_in_writer_add_self();
 
-  const doc = state_to_docdate(getGlobal());
+  const doc = snapshot_document(state_to_docdate(getGlobal()));
   local_save(ba, doc);
   write_if_not_changed(ba, doc);
 };
 
 const write_if_not_changed = (ba: string, doc: DocData) => {
   const version = doc.last_updated as number;
-  note_own_write(ba, version);
-  begin_write(ba);
+  begin_write(ba, doc);
   const ref = db.collection("ba").doc(ba);
   db.runTransaction(async (t) => {
     const snap = await t.get(ref);
+    // A newer edit from this tab may already be confirmed, and the tab
+    // may since have adopted another editor's version as its new base.
+    if (!is_write_pending(ba, doc)) return false;
     if (!snap.exists) throw new SaveConflict("the Ba is not on the server");
-    const server_version = as_version(snap.data()?.last_updated);
-    if (!may_overwrite(ba, server_version)) {
+    const server = snap.data();
+    const server_version = as_version(server?.last_updated);
+    if (server === undefined || server_version === undefined) {
+      throw new SaveConflict("no valid server version");
+    }
+    const origin = version_origin(ba, server);
+    if (origin === "other") {
       throw new SaveConflict(`server has ${server_version}`);
     }
-    if (is_own_version(ba, server_version) && server_version! >= version) {
+    if (origin === "own" && server_version >= version) {
+      if (server_version === version && !same_document(doc, server)) {
+        throw new SaveConflict("same last_updated, different content");
+      }
       // a newer save of this tab is already there (commits out of order), or
       // this same version is (a retry sent it again while the first send was
       // still in flight). Writing it again would make the listeners of other
       // tabs see this older version after a newer one they saved themselves.
-      // A version has one content: mark_local_changed makes versions grow.
-      return;
+      return false;
     }
     t.set(ref, doc);
+    return true;
   })
-    .then(() => {
-      end_write(ba);
-      retry_count = 0;
+    .then((wrote) => {
+      end_write(ba, doc, wrote);
+      if (getGlobal().cloud_ba !== ba) return;
       // an older save's ack must not mark a newer edit as saved
-      if (doc.last_updated !== getGlobal().last_updated) return;
+      const g = getGlobal();
+      if (g.save_conflict === ba || doc.last_updated !== g.last_updated ||
+        !same_document(doc, state_to_docdate(g))) return;
+      backoff = { ba, count: 0 };
+      if (retry?.ba === ba) {
+        clearTimeout(retry.timer);
+        retry = null;
+      }
       updateGlobal((g) => {
         g.statusBar.type = "done";
         g.save_error = "";
       });
     })
     .catch((e: { code?: string; message?: string }) => {
-      end_write(ba);
+      if (!end_write(ba, doc, false, e.code !== undefined && TRANSIENT.has(e.code))) return;
       if (e instanceof SaveConflict) {
         dev_log("save conflict", e.message);
         on_save_conflict(ba, doc);
+        return;
+      }
+      if (getGlobal().cloud_ba !== ba) {
+        // A retry would read the open board. Keep the failed board's edits
+        // in its backup without changing the open board's timer or status.
+        if (!kozaneba.constants.to_make_local_backup) local_save(ba, doc, true);
         return;
       }
       if (e.code !== undefined && TRANSIENT.has(e.code)) {
@@ -109,8 +148,9 @@ const write_if_not_changed = (ba: string, doc: DocData) => {
 
 const schedule_retry = (ba: string) => {
   if (retry !== null) clearTimeout(retry.timer);
-  const ms = Math.min(SAVE_RETRY.first_ms * 2 ** retry_count, SAVE_RETRY.max_ms);
-  retry_count++;
+  if (backoff.ba !== ba) backoff = { ba, count: 0 };
+  const ms = Math.min(SAVE_RETRY.first_ms * 2 ** backoff.count, SAVE_RETRY.max_ms);
+  backoff.count++;
   retry = {
     ba,
     timer: setTimeout(() => {

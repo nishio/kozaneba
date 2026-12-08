@@ -83,11 +83,12 @@ const fake = vi.hoisted(() => {
     next_id: 1,
     clock: 1800000000000,
   };
-  const add_backup = (cloud_ba: string, doc: Doc) => {
+  const add_backup = vi.fn(async (cloud_ba: string, doc: Doc): Promise<number | null> => {
     const json = JSON.stringify(doc);
-    store.rows.push({ id: store.next_id++, cloud_ba, saved_at: store.clock++, json });
-    return Promise.resolve();
-  };
+    const id = store.next_id++;
+    store.rows.push({ id, cloud_ba, saved_at: store.clock++, json });
+    return id;
+  });
   return { fs, db, auth, store, add_backup, clone };
 });
 
@@ -253,6 +254,26 @@ describe("local backup", () => {
     // the contents before the load are kept too, so the load can be undone
     const before_load = store.rows.filter((r) => JSON.parse(r.json).drawOrder.length === 0);
     expect(before_load.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("Load reports a failed undo copy and can be retried after storage recovers", async () => {
+    render(<Edit ba="ba1" />);
+    await flush();
+    await delete_everything();
+    const writes_before = fs.writes.length;
+    const list = await open_ba_dialog();
+    const row = await within(list).findByText(/\(2 items/);
+    fake.add_backup.mockResolvedValueOnce(null);
+    await userEvent.click(within(row).getByRole("button", { name: "Load" }));
+    expect(await within(list).findByRole("alert")).toHaveTextContent("Could not load this backup");
+    expect(getGlobal().itemStore).toEqual({});
+    expect(fs.writes).toHaveLength(writes_before);
+
+    await userEvent.click(within(row).getByRole("button", { name: "Load" }));
+    await within(list).findByTestId("backup-restored");
+    await flush();
+    expect(within(list).queryByRole("alert")).toBeNull();
+    expect(fs.docs.get("ba1")!.drawOrder).toEqual(["k1", "k2"]);
   });
 
   test("the list is not shown for a Ba this user cannot write", async () => {

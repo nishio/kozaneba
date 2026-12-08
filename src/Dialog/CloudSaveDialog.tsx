@@ -1,4 +1,4 @@
-import { useGlobal } from "reactn";
+import { getGlobal, setGlobal, useGlobal } from "reactn";
 import {
   Button,
   Dialog,
@@ -9,23 +9,25 @@ import {
 import { authui } from "../Cloud/FirestoreIO";
 import { ensureFirebaseUiCss } from "../Cloud/ensureFirebaseUiCss";
 import { signInAsAnonymousUser } from "../Cloud/signInAsAnonymousUser";
-import { close_menu_and_dialog } from "../utils/close_menu";
+import { make_copy } from "../utils/make_copy";
 import { initial_save } from "../Cloud/initial_save";
-import { can_write, is_cloud } from "../utils/can_write";
 import { useEffect } from "react";
 import { GoogleAuthProvider } from "../Cloud/init_firebase";
 import { dev_log } from "../utils/dev";
 
-// After signing in, save where the user is. On a Ba the user can write (one
-// opened from a link while anyone_writable), LocalChangeWatcher saves the edit
-// into that Ba once the user is set, and the user becomes one of its writers.
-// initial_save makes a new Ba: it is for a board that is not on the cloud yet,
-// and for a view-only Ba (the main menu saves it as a new Ba of the user's).
-// Calling it on a writable shared Ba moved the tab to a new Ba of its own, so
-// later edits never reached the shared one.
-const save_after_sign_in = () => {
-  if (!(is_cloud() && can_write())) initial_save();
-  close_menu_and_dialog();
+const close_cloud_save = () => {
+  setGlobal({ menu: "", dialog: "", cloud_save_request: null });
+};
+
+const finish_sign_in = () => {
+  const { dialog, cloud_ba, cloud_save_request } = getGlobal();
+  if (dialog !== "CloudSave") return;
+  close_cloud_save();
+  if (cloud_save_request && cloud_save_request.ba !== cloud_ba) return;
+  const action = cloud_save_request?.action ?? (cloud_ba === "" ? "create" : "resume");
+  if (action === "create") initial_save();
+  if (action === "copy") make_copy();
+  // LocalChangeWatcher resumes an edit on the existing board once auth updates.
 };
 
 export const CloudSaveDialog = () => {
@@ -35,11 +37,8 @@ export const CloudSaveDialog = () => {
     dev_log("CloudSaveDialog open:", open);
   }, [open]);
 
-  const onClose = () => {
-    close_menu_and_dialog();
-  };
   const onContinue = () => {
-    signInAsAnonymousUser().then(save_after_sign_in);
+    signInAsAnonymousUser().then(finish_sign_in);
   };
   useEffect(() => {
     if (!open) return;
@@ -52,7 +51,7 @@ export const CloudSaveDialog = () => {
       signInFlow: "popup",
       callbacks: {
         signInSuccessWithAuthResult: () => {
-          save_after_sign_in();
+          finish_sign_in();
           return false; // mean: no redirect
         },
       },
@@ -62,7 +61,7 @@ export const CloudSaveDialog = () => {
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={close_cloud_save}
       data-testid="cloud-save-dialog"
       keepMounted={true}
     >
@@ -82,7 +81,7 @@ export const CloudSaveDialog = () => {
         </Button>
         <Button
           color="primary"
-          onClick={onClose}
+          onClick={close_cloud_save}
           data-testid="cloud-save-dialog-not-save"
         >
           Do not save
