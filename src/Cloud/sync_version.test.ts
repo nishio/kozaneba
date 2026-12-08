@@ -21,6 +21,16 @@ test("a Firestore round trip preserves a save even if keys are reordered or unde
   expect(same_document(sent, { ...received, itemStore: {} })).toBe(false);
 });
 
+test("0 and -0 are the same saved value", () => {
+  // A position computed as -0 can come back as 0 from a read of the server,
+  // while the listener still shows the -0 that was sent. Seen with the
+  // emulator: the next save took the own version for another device's.
+  const sent = { last_updated: 10, itemStore: { k: { position: [-0, 0] } } };
+  const read = { last_updated: 10, itemStore: { k: { position: [0, 0] } } };
+  expect(same_document(sent, read)).toBe(true);
+  expect(same_document(sent, { ...read, itemStore: { k: { position: [1, 0] } } })).toBe(false);
+});
+
 test("Firestore timestamps and byte fields compare by their saved values", () => {
   const date = new Date(12345678);
   const sent = { last_updated: 10, custom: { date, bytes: Bytes.fromBase64String("AQI=") } };

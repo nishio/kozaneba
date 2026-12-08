@@ -60,6 +60,9 @@ const is_default_database = (ref: DocumentReference | firebase.firestore.Documen
 // undefined map entries are omitted and undefined array entries become null.
 const same_value = (a: any, b: any): boolean => {
   if (Object.is(a, b)) return true;
+  // 0 and -0: the listener can return the -0 this tab sent while a read
+  // from the server returns 0 (positions are often computed as -0).
+  if (typeof a === "number" && typeof b === "number") return a === b;
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
