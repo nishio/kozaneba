@@ -12,8 +12,10 @@ import { note_server_version } from "./sync_version";
 
 const server = vi.hoisted(() => {
   const version = Date.UTC(2026, 2, 2, 10, 30) + 1;
-  const get = async () => ({ exists: true, data: () => ({ last_updated: version }) });
-  return { version, transaction: { get, set: vi.fn() } };
+  // The board this tab is based on. A save writes only over the same document.
+  const s = { version, doc: undefined as unknown, transaction: { get: async () => ({}), set: vi.fn() } };
+  s.transaction.get = async () => ({ exists: true, data: () => s.doc });
+  return s;
 });
 vi.mock("dexie", async () => ({
   default: (await import("./backup_store.quint.helpers")).FakeDexie,
@@ -61,7 +63,8 @@ test("Load can be undone after its autosave when other boards fill the backup st
 
   vi.spyOn(Date, "now").mockReturnValue(at(10, 1));
   const saves = vi.spyOn(store, "add_backup");
-  note_server_version("A", server.version);
+  server.doc = current;
+  note_server_version("A", current);
   await setGlobal({
     ...INITIAL_GLOBAL_STATE, ...read_doc(current).state, cloud_ba: "A", language: "en",
   });
