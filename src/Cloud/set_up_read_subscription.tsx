@@ -67,7 +67,14 @@ export const set_up_read_subscription = (ba: string) => {
         // A repeated base or older own ack can arrive during the next edit.
         // It confirms only the content actually sent.
         if (!matches_local) return;
-      } else if (has_unsaved_local_changes(ba)) {
+      } else if (
+        has_unsaved_local_changes(ba) ||
+        // The base this tab started from, while the tab has saved past it:
+        // the first snapshot of a new board arriving after this tab's own
+        // save to it. Following it would undo the saved edit and forget this
+        // tab's own writes, so that the next save would be taken for a conflict.
+        (origin === "base" && local_latest !== undefined && server_latest < local_latest)
+      ) {
         adopt_server_permissions(server);
         if (origin === "base") return; // an unchanged base during a newer edit
         // Someone else saved while this tab has changes not on the server.

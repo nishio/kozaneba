@@ -71,8 +71,7 @@ test("the next edit after a save that reached the server but reported an error i
 // model: localKeeps, then noFalseConflictTxn. Whether Firestore can deliver
 // the first snapshot of a board after a transaction on it has completed is
 // not confirmed: add() normally raises a local snapshot at once.
-// 既知の失敗（2026-12-09）: 新しい盤面の最初の通知が、その盤面への保存より後に届く並び。本物の Firestore は add() の手元の通知を先に出すはずで、起きるかは確かめていない。
-test.fails("a late first snapshot of a new copy neither undoes nor blocks the copy's saved edit", async () => {
+test("a late first snapshot of a new copy neither undoes nor blocks the copy's saved edit", async () => {
   await act(async () => { make_copy(); });
   expect(getGlobal().cloud_ba).toBe("B");
   const at_creation = structuredClone(documents.get("B")!);
