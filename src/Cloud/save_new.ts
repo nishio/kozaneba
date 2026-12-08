@@ -1,13 +1,18 @@
 import { getGlobal } from "reactn";
+import type { State } from "reactn/default";
 import { updateGlobal } from "../Global/updateGlobal";
+import { forget_missing_ids } from "../utils/forget_missing_ids";
 import { db } from "./init_firebase";
+import { back_up_before_switch } from "./save";
 import { DocData, DocRef } from "./FirebaseShortTypename";
 import { set_up_read_subscription } from "./set_up_read_subscription";
-import { as_version, note_server_version } from "./sync_version";
+import { note_server_version, snapshot_document } from "./sync_version";
 
 
-export const save_new = (doc: DocData) => {
+export const save_new = (data: DocData, backup_state?: Partial<State>) => {
+  const doc = snapshot_document(data);
   const g = getGlobal();
+  const title_before_creation = g.title;
 
   let p;
   if (g.fix_ba_for_test === "") {
@@ -17,21 +22,28 @@ export const save_new = (doc: DocData) => {
     p = docRef.set(doc).then(() => docRef);
   }
 
-  p.then((docRef: DocRef) => {
+  return p.then((docRef: DocRef) => {
+    back_up_before_switch(docRef.id);
     updateGlobal((g) => {
       g.statusBar.type = "done";
+      g.save_error = "";
+      g.save_conflict = "";
       g.cloud_ba = docRef.id;
-      // Local state must match the doc just written: make_copy writes
-      // writers: [me] and a new title, initial_save writes writers: [me].
-      // The first snapshot has the same last_updated and does not replace
-      // local state, so without this the next whole-doc save would resend
-      // the original's writers (rejected by firestore.rules: writers may only
-      // grow by the requesting user) and the old title.
+      // Cloud Save and Make Copy give the creator ownership. Make Copy also
+      // supplies a new title, unless the user renamed the board while waiting.
       g.writers = [...doc.writers];
       g.anyone_writable = doc.anyone_writable;
-      g.title = doc.title;
-      // this tab's state is the doc just written
-      note_server_version(docRef.id, as_version(doc.last_updated));
+      if (backup_state) {
+        // A different board is being opened. Adopt its contents together
+        // with its ID, before the watcher or the first snapshot can run.
+        Object.assign(g, { title: "", annotations: [], scrapbox: "", last_updated: 0 }, backup_state);
+        g.is_local_change = false;
+        forget_missing_ids(g);
+      } else if (g.title === title_before_creation) {
+        g.title = doc.title;
+      }
+      // The document sent at creation is the base for any intervening edit.
+      note_server_version(docRef.id, doc);
       window.location.hash = `edit=${docRef.id}`;
       set_up_read_subscription(g.cloud_ba);
     });

@@ -98,6 +98,7 @@ let gradient_method: IGradientMethod = new GradientDecent();
 
 export const step = () => {
   dev_time("Physics step");
+  let moved = false;
   [1, 2].forEach(() => {
     const g = getGlobal();
     const grad = {};
@@ -121,10 +122,15 @@ export const step = () => {
           return;
         }
         const item = g.itemStore[id]!;
-        item.position = add_v2(item.position, v) as TWorldCoord;
+        const next = add_v2(item.position, v) as TWorldCoord;
+        if (next[0] !== item.position[0] || next[1] !== item.position[1]) {
+          item.position = next;
+          moved = true;
+        }
       });
     });
   });
+  if (moved) mark_local_changed();
   dev_time_end("Physics step");
   redraw();
 };
