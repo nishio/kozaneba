@@ -1,5 +1,4 @@
 import { getGlobal } from "reactn";
-import { add_item } from "../../API/add_item";
 import { redraw } from "../../API/redraw";
 import { get_center_of_screen } from "../../dimension/get_center_of_screen";
 import { RTAnnotation, TAnnotation } from "../../Global/TAnnotation";
@@ -48,17 +47,25 @@ export const do_kozaneba_v4 = (j: JSON_KozanebaV4) => {
     annotation: has_lines ? nest.annotations! : j.annotation,
   };
 
-  const id_map: { [old_id: string]: TItemId } = {};
+  const id_map = new Map<string, TItemId>();
   const current = getGlobal();
+  // A timestamp can already be an id on the board or in the pasted data.
+  const unused_id = () => {
+    let id = create_new_itemid();
+    while (id in current.itemStore || id in j.itemStore) {
+      id = create_new_itemid();
+    }
+    return id;
+  };
   const to_add: TItem[] = [];
   const visit = (old_id: string): TItemId => {
     let id: TItemId;
     if (current.itemStore[old_id] !== undefined) {
-      id = create_new_itemid();
+      id = unused_id();
     } else {
       id = old_id as TItemId;
     }
-    id_map[old_id] = id;
+    id_map.set(old_id, id);
     const item = j.itemStore[old_id]!;
     const new_item = { ...item, id };
     if (new_item.type === "group") {
@@ -69,26 +76,20 @@ export const do_kozaneba_v4 = (j: JSON_KozanebaV4) => {
   };
   const new_items = j.drawOrder.map(visit);
 
-  // veryfy
   if (!check_all_items(to_add, RTItem.guard, "invalid item:")) {
     return false; // not succeeded
   }
-
-  // update
-  updateGlobal((g) => {
-    to_add.forEach((item) => {
-      g.itemStore[item.id] = item;
-    });
-  });
 
   if (j.annotation !== undefined) {
     if (!Array.isArray(j.annotation)) {
       console.error("annotation should be an Array", j.annotation);
       return false;
     }
-    if (
-      !check_all_items(j.annotation, RTAnnotation.guard, "invalid annotation:")
-    ) {
+    const valid_line = (line: unknown) =>
+      RTAnnotation.guard(line) &&
+      line.items.length >= 2 &&
+      line.items.every((id) => id_map.has(id));
+    if (!check_all_items(j.annotation, valid_line, "invalid annotation:")) {
       return false; // not succeeded
     }
   } else {
@@ -97,16 +98,21 @@ export const do_kozaneba_v4 = (j: JSON_KozanebaV4) => {
   const annotation = j.annotation.map((a) => {
     return {
       ...a,
-      items: a.items.map((old_id) => id_map[old_id]!),
+      items: a.items.map((old_id) => id_map.get(old_id)!),
     };
   });
-  const group = new GroupItem();
+  const group = new GroupItem(unused_id());
   group.items = new_items;
-  add_item(group);
-  normalize_group_position(group.id);
+  const center = get_center_of_screen();
   updateGlobal((g) => {
-    g.itemStore[group.id]!.position = get_center_of_screen();
-    g.annotations.push(...annotation);
+    to_add.forEach((item) => {
+      g.itemStore[item.id] = item;
+    });
+    g.itemStore[group.id] = group;
+    g.drawOrder.push(group.id);
+    normalize_group_position(group.id, g);
+    group.position = center;
+    annotation.forEach((line) => g.annotations.push(line));
   });
   redraw();
   return true;
