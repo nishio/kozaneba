@@ -45,6 +45,23 @@ afterAll(() => {
   else process.env.TZ = original_tz;
 });
 
+const make_case = (tz: string, now: number, metas: TBackupMeta[], cap: number) => ({
+  tz,
+  now,
+  cap,
+  // [id, ba, saved_at, size, local offset in minutes at saved_at, optional before_restore]
+  metas: metas.map((m) => [
+    m.id,
+    m.cloud_ba,
+    m.saved_at,
+    m.size,
+    -new Date(m.saved_at).getTimezoneOffset(),
+    ...(m.before_restore ? [true] : []),
+  ]),
+  thinned_a: select_thinned(metas.filter((m) => m.cloud_ba === "a"), now),
+  over_cap: select_over_cap(metas, cap),
+});
+
 const make_cases = () => {
   const r = rng(20261125);
   const int = (n: number) => Math.floor(r() * n);
@@ -108,29 +125,54 @@ const make_cases = () => {
       const k = int(metas.length + 1);
       const left = total - oldest_first.slice(0, k).reduce((s, m) => s + m.size, 0);
       const cap = pick([total + 1, total, Math.floor(total * r()), 0, left, left]);
-      const of_a = metas.filter((m) => m.cloud_ba === "a");
-      cases.push({
-        tz,
-        now,
-        cap,
-        // [id, ba, saved_at, size, local offset in minutes at saved_at]
-        metas: metas.map((m) => [
-          m.id,
-          m.cloud_ba,
-          m.saved_at,
-          m.size,
-          -new Date(m.saved_at).getTimezoneOffset(),
-        ]),
-        thinned_a: select_thinned(of_a, now),
-        over_cap: select_over_cap(metas, cap),
-      });
+      cases.push(make_case(tz, now, metas, cap));
     }
   }
   return cases;
 };
 
+const make_restore_cases = () => {
+  // Twenty future saves fill the recent slots. All records share an hour,
+  // so the undo copy (22) has neither a recent slot nor its own time bucket.
+  process.env.TZ = "UTC";
+  const now = Date.UTC(2026, 2, 2, 10, 15);
+  const row = (id: number, saved_at: number, cloud_ba = "a"): TBackupMeta => ({
+    id, cloud_ba, saved_at, size: 1, n_items: 0,
+  });
+  const metas = Array.from({ length: 20 }, (_, i) => row(i + 1, now + (i + 1) * 1000));
+  metas.push(
+    { ...row(21, now - MIN), before_restore: true },
+    { ...row(22, now - 2 * MIN), before_restore: true },
+    row(23, now)
+  );
+  const two_bas: TBackupMeta[] = [
+    { ...row(1, now - MIN, "a"), before_restore: true },
+    { ...row(2, now - 3 * MIN, "b"), before_restore: true },
+    { ...row(3, now - 4 * MIN, "a"), before_restore: true },
+    row(4, now, "b"),
+    row(5, now, "a"),
+  ];
+  return [
+    make_case("UTC", now, metas, metas.length - 1),
+    make_case("UTC", now, metas, 0),
+    make_case("UTC", now, two_bas, 0),
+  ] as const;
+};
+
+test("the undo copy survives time thinning and space reclamation after the restored version is saved", () => {
+  const [one_over, all_over, two_bas] = make_restore_cases();
+  // The later restore (22) supersedes 21 although the clock went back.
+  expect(one_over.thinned_a).toEqual([21]);
+  // Skip the oldest (22), delete just the next candidate, and stop at the cap.
+  expect(one_over.over_cap).toEqual([21]);
+  // Even with a cap of zero, keep the latest timestamp (20), last save (23), and undo copy (22).
+  expect(all_over.over_cap).toEqual([21, ...Array.from({ length: 19 }, (_, i) => i + 1)]);
+  // The latest restore in A (3) supersedes A's older copy (1), while B's copy (2) stays.
+  expect(two_bas.over_cap).toEqual([1]);
+});
+
 test("the cases for the Lean differential check are up to date", () => {
-  const text = JSON.stringify({ cases: make_cases() }) + "\n";
+  const text = JSON.stringify({ cases: [...make_cases(), ...make_restore_cases()] }) + "\n";
   if (process.env.UPDATE_BACKUP_POLICY_CASES) {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
     fs.writeFileSync(FILE, text);

@@ -8,10 +8,9 @@ export const mark_local_changed = () => {
     // or the clock moves back (NTP): two saves of the same version with
     // different contents, or a newer save with a smaller version, would let an
     // older save overwrite a newer one or end as "done" without writing.
-    // The random fraction keeps two devices that save in the same
-    // millisecond from making the same version: each would take the other's
-    // save for its own and overwrite it. (A double near Date.now() keeps
-    // about 12 bits below the millisecond.)
+    // The random fraction reduces collisions between devices. A double near
+    // Date.now() has about 12 fractional bits, so sync_version also checks
+    // the content of the document before treating a write as our own.
     g.last_updated =
       Math.max(Date.now(), Math.floor(g.last_updated) + 1) + Math.random();
   });

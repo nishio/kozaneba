@@ -1,0 +1,128 @@
+name: Quint
+
+# Every project under verification/quint-*/ (Quint models). Not a required
+# check. The Lean models (lean.yml) check the same code with another tool.
+#
+# A project follows these conventions (see verification/quint-*/README.md):
+# - `./check.sh` runs the model with fixed seeds (quint run, the Rust
+#   evaluator) and exits non-zero when the set of broken properties differs
+#   from the expected one: a property that should hold breaks, or an expected
+#   counterexample (the unfixed code, a mutant) disappears
+# - the Quint version is pinned in check.sh (npx -y @informalsystems/quint@...)
+# - heavier runs are selected by arguments (`./check.sh all`, `./check.sh
+#   verify` for Apalache); a manual run can pass them as `args`
+# - modeled-sources.txt lists the source files the model copies, with the
+#   blobs it was copied from
+#
+# Runs on every PR and every push to main, whatever files changed: the models
+# are hand copies of the code, so a change in src does not change the result,
+# but "Compare the modeled sources" warns when a copied file is no longer one
+# of the versions a model was copied from.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Arguments to check.sh (empty: the default runs; all; verify)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  projects:
+    name: Quint projects
+    runs-on: ubuntu-latest
+    outputs:
+      dirs: ${{ steps.list.outputs.dirs }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: |
+          dirs=$(find verification -mindepth 1 -maxdepth 1 -type d -name 'quint-*' -exec test -f '{}/check.sh' ';' -print | sort | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
+          echo "$dirs"
+
+  quint:
+    name: Quint ${{ matrix.dir }}
+    needs: projects
+    if: needs.projects.outputs.dirs != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJSON(needs.projects.outputs.dirs) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.dir }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Warn (do not fail) when a file the model copies has changed
+      - name: Compare the modeled sources
+        run: |
+          if [ ! -f modeled-sources.txt ]; then echo "no modeled-sources.txt"; exit 0; fi
+          stale=0
+          for p in $(grep -v '^#' modeled-sources.txt | awk '{print $1}' | sort -u); do
+            if [ -f "$GITHUB_WORKSPACE/$p" ]; then b=$(git hash-object "$GITHUB_WORKSPACE/$p"); else b=-; fi
+            if ! grep -q "^$p $b " modeled-sources.txt; then
+              echo "::warning file=$p::$p is not a version the Quint model (${{ matrix.dir }}) was copied from. If the change matters to what the model checks, update the model."
+              stale=1
+            fi
+          done
+          if [ "$stale" = 0 ]; then echo "every modeled source is a copied version"; fi
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Apalache (./check.sh verify) runs on the JVM
+      - name: Set up Java
+        if: contains(inputs.args, 'verify')
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # npx's copy of Quint, and the Rust evaluator / Apalache that Quint
+      # downloads into ~/.quint on first use
+      - name: Cache Quint
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.npm/_npx
+            ~/.quint
+          key: quint-${{ runner.os }}-${{ hashFiles(format('{0}/check.sh', matrix.dir)) }}
+          restore-keys: |
+            quint-${{ runner.os }}-
+
+      - name: Check
+        env:
+          ARGS: ${{ inputs.args }}
+        run: |
+          set +e
+          # word splitting of ARGS is intended (e.g. "all", "Q1 M4")
+          ./check.sh $ARGS | tee check.log
+          status=${PIPESTATUS[0]}
+          set -e
+          {
+            echo "## ${{ matrix.dir }}"
+            echo
+            echo '```'
+            tail -n 60 check.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

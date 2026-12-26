@@ -147,6 +147,15 @@ await allowed("owner edits with writers unchanged", setDoc(await w2(), ba(["owne
 await allowed("owner still makes it private", setDoc(await w2(), ba(["owner", "other"], false)));
 await allowed("owner still deletes", deleteDoc(await w2()));
 
+// update keeps the shape of state_to_docdate too (valid_shape), not only
+// create: a field the app does not save (e.g. client state like cloud_ba,
+// which docdate_to_state used to copy, U1) or a wrongly typed permission
+// field must not get in through an edit of an existing ba.
+await denied("owner updates with unknown field", setDoc(await w1(), ba(["owner"], true, { evil: 1 })));
+await denied("editor of a public ba adds a client-state field", setDoc(doc(other, "ba", (await w1()).id), ba(["owner", "other"], true, { cloud_ba: "x" })));
+await denied("owner sets anyone_writable to a non-bool", setDoc(await w1(), ba(["owner"], "yes")));
+await denied("owner sets writers to a non-list", setDoc(await w1(), { ...ba(["owner"], true), writers: "owner" }));
+
 // legacy ba without writers (e.g. made by create_ba): editable, nobody owns it
 await seed("legacy", ba([], true));
 await denied("nobody can make an ownerless ba private", setDoc(doc(other, "ba", "legacy"), ba(["other"], false)));

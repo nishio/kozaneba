@@ -23,6 +23,7 @@ src/utils/make_items_into_new_group.tsx b1a568ca8feb10cb0c1be7e6af2c719b820f4e67
 src/utils/move_front.tsx c4b0d7fcce07519a930781408e18e622a49d60b3 f531c54
 src/utils/remove_empty_untitled_groups.ts - f531c54
 src/utils/remove_empty_untitled_groups.ts 74befd2f22e347f738fff106c33c7f2dadbb2496 #137
+src/utils/remove_empty_untitled_groups.ts 1afd1aa72f2a7513fb765a0dc54fe26dec19498c 題編集時に線の端点を残す（Model.lean の cleanupAfterTitleErase）
 src/utils/remove_item.ts 59923751d50e55050a2ffc9921b498ddaf8d8054 f531c54
 src/utils/remove_item.ts a85d37ce9652792d17a4e9cb75b0f6d488fe52c9 #137
 src/utils/remove_item_from.ts 9f0d8c56d04bf7b05f2cbbb40967754f038a8ab4 f531c54

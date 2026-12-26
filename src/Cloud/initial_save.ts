@@ -10,7 +10,7 @@ import { dev_log } from "../utils/dev";
 
 export const initial_save = () => {
   dev_log("initial save");
-  if (not_login_then_show_dialog()) return;
+  if (not_login_then_show_dialog("create")) return;
   close_menu();
   set_status("uploading");
   const g = getGlobal();

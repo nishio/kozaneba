@@ -27,6 +27,7 @@ CI（`.github/workflows/lean.yml`）で、PR と main への push のたびに b
 | `drawOrder` | `roots : List ItemId` |
 | `TGroupItem.items` | `Node.items`（kozane・scrapbox・gyazo は `isGroup = false`） |
 | `group.text !== ""` | `Node.titled` |
+| 題を消したときの `keepConnectedGroups` | `cleanupAfterTitleErase`。線の端点になっている最初のグループの手前まで `cleanupChain` を適用する |
 | `remove_item_from(l, x)` | `removeFrom l x`（`filter`） |
 | `xs.push(x)` | `xs ++ [x]` |
 | id | 自然数。`n` はその上界 |
@@ -34,7 +35,7 @@ CI（`.github/workflows/lean.yml`）で、PR と main への push のたびに b
 次のものは捨てました。
 
 - 位置（`position`）・`scale`・`custom`。`normalize_group_position` や `get_position_after_parent_change` は木の形を変えないので、モデルには出てきません。そのため、#137 で避けた「drop 先を target の位置を入れる前に normalize すると target がずれる」問題（K2）は、この検証では確かめていません。
-- 線（annotations）。`update_annotation_after_deletion` は木を変えません。
+- 線の形・ラベル・向き。題を消したときの片付けでは、各グループが線の端点かどうかだけを入力にします。端点の重複を含む線からアイテムを削除する処理は `verification/lean-annotation-ref` が扱います。
 - 全数検査では、子の並びを id 順のものだけにしました。証明は並びを問いません。
 - 選択は drawOrder の空でない部分列だけにしました（選択の矩形は最上位のアイテムだけを選ぶため）。
 
@@ -85,6 +86,8 @@ CI（`.github/workflows/lean.yml`）で、PR と main への push のたびに b
 | `dropIntoGroupChain_wf` | #136 + #137 の後の `drag_drop_item_into_group` | #136 のガードが通ったこと（`¬ Desc x g`）と同上 |
 
 `cleanupChain` は「(group, その居場所) の列」を受け取る形でモデルにしました。コードは `find_parent(current, g)` で親を引きながら上へたどります。全数検査で、コードを写した `removeEmptyUntitledGroups` と、祖先の道を渡した `cleanupChain` の結果が一致すること、その道が `cleanupChain_wf` の前提を満たすことを確かめています（12,720 通りで不一致 0 件、前提を満たさないもの 0 件）。
+
+題を消した場合の `cleanupAfterTitleErase` は、親と子の 2 段の盤面で検査します。子に線があれば両方が残り、親にだけ線があれば子が消えて空の親が残り、線がなければ両方が消えることを `Nest/Model.lean` の 3 例で確かめます。線の接続先の全組み合わせは全数検査の対象外です。
 
 #137 の `delete_item_from_world`（部分木を 1 回の update で消す）の一般の証明はありません。全数検査だけです。
 

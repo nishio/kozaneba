@@ -48,6 +48,7 @@ structure M where
   t : Nat       -- saved_at（ms）
   size : Nat
   off : Int     -- その時刻の地方時の時差（分）
+  beforeRestore : Bool
 deriving Repr, BEq, Inhabited
 
 def M.local (m : M) : Nat × Nat × Nat :=
@@ -71,6 +72,8 @@ def selectThinned (p : Policy) (now : Nat) (xs : List M) : List Nat :=
   let kept := (thinKeep (bucketOf p now) keep [] nf).map (·.id)
   let last := xs.foldl (fun a m => max a m.id) 0
   let kept := if p.keepLastTaken && !xs.isEmpty then last :: kept else kept
+  let undo := lastTakenIds (xs.filter (·.beforeRestore)) M.ba M.id
+  let kept := undo ++ kept
   (nf.filter (fun m => !kept.contains m.id)).map (·.id)
 
 def selectOverCap (p : Policy) (cap : Int) (ms : List M) : List Nat :=
@@ -82,9 +85,11 @@ def selectOverCap (p : Policy) (cap : Int) (ms : List M) : List Nat :=
     | some x =>
       let better := if p.mutant == 3 then m.t < x.t else x.t < m.t  -- 変異: いちばん古いものを守る
       if better then acc.map (fun q => if q.1 == m.ba then (m.ba, m) else q) else acc) []
-  let prot := newest.map (·.2.id)
+  let last := if p.mutant == 6 then [] else lastTakenIds ms M.ba M.id
+  let undo := lastTakenIds (ms.filter (·.beforeRestore)) M.ba M.id
+  let prot := undo ++ newest.map (·.2.id) ++ last
   let oldestFirst := ms.mergeSort (fun a b => decide (a.t ≤ b.t))
-  let toMeta (m : M) : BP.Meta := ⟨m.id, 0, m.t, m.size⟩
+  let toMeta (m : M) : BP.Meta := ⟨m.id, 0, m.t, m.size, m.beforeRestore⟩
   (overCapGo (fun x => prot.contains x.id) cap total (oldestFirst.map toMeta)).map (·.id)
 
 structure Case where
@@ -105,8 +110,10 @@ def parseCases (s : String) : Except String (List Case) := do
       let a ← m.getArr?
       let g (i : Nat) : Except String Json := match a[i]? with
         | some x => pure x | none => throw "short meta"
+      let beforeRestore ← a[5]?.mapM Json.getBool?
       pure ({ id := ← (← g 0).getNat?, ba := ← (← g 1).getStr?, t := ← (← g 2).getNat?,
-              size := ← (← g 3).getNat?, off := ← (← g 4).getInt? } : M)
+              size := ← (← g 3).getNat?, off := ← (← g 4).getInt?,
+              beforeRestore := beforeRestore.getD false } : M)
     let ids (k : String) : Except String (List Nat) := do
       (← (← c.getObjVal? k).getArr?).toList.mapM (·.getNat?)
     pure { tz := ← (← c.getObjVal? "tz").getStr?, now := ← (← c.getObjVal? "now").getNat?,
@@ -125,13 +132,15 @@ def compare (p : Policy) (cs : List Case) : DiffResult := Id.run do
   let mut r : DiffResult := {}
   for c in cs do
     r := { r with cases := r.cases + 1, metas := r.metas + c.metas.length }
-    let ofA := c.metas.filter (·.ba == "a")
+    -- 変異7は、復元直前の控えを区別できなかった版。
+    let ms := if p.mutant == 7 then c.metas.map (fun m => { m with beforeRestore := false }) else c.metas
+    let ofA := ms.filter (·.ba == "a")
     let th := selectThinned p c.now ofA
     if th != c.thinnedA then
       r := { r with thinMismatch := r.thinMismatch + 1,
                     firstMismatch := r.firstMismatch.orElse fun _ =>
                       some s!"select_thinned tz={c.tz} now={c.now}: Lean {th} / TS {c.thinnedA}" }
-    let oc := selectOverCap p c.cap c.metas
+    let oc := selectOverCap p c.cap ms
     if oc != c.overCap then
       r := { r with capMismatch := r.capMismatch + 1,
                     firstMismatch := r.firstMismatch.orElse fun _ =>

@@ -100,7 +100,9 @@ export const get_scrapbox_page = functions.https.onRequest((req, res) => {
   fetch(apiUrl)
       .then((response) => response.text())
       .then((text) => {
-        res.send(text);
+        // The page is written by whoever owns it; as a string, res.send would
+        // serve it as text/html and run a <script> in it on this origin.
+        res.type("application/json").send(text);
       })
       .catch((error) => {
         res.status(502).json({error: String(error)});
@@ -143,7 +145,6 @@ export const create_ba = functions.https.onRequest(async (req, res) => {
     last_updated = 0,
     anyone_writable = true,
     title = "",
-    writers = [],
     annotations = [],
   } = state;
   const docdata = {
@@ -153,7 +154,10 @@ export const create_ba = functions.https.onRequest(async (req, res) => {
     last_updated,
     anyone_writable,
     title,
-    writers,
+    // Nobody signs in here, so the caller may not choose writers: a client
+    // cannot create a ba listing someone else (firestore.rules), and the
+    // Admin SDK skips the rules. The first signed-in editor takes writers[0].
+    writers: [],
     annotations,
   };
   const writeResult = await getFirestore().collection("ba").add(docdata);

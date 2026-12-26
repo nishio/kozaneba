@@ -16,6 +16,24 @@ export const sentry_context = (g: State) => {
   };
 };
 
+// The URL hash holds the ba id too (#edit=<id>, #view=<id>). The SDK collects
+// location.href by itself, so the URLs it sends go through this. It keeps the
+// names of the hash parameters App reads (which page it was: #edit, #view,
+// #blank&record, ...) and drops their values and any other name, except
+// values that are not ids (#blank&record=sample replays the sample).
+const HASH_NAMES = ["blank", "tinysample", "new", "edit", "view", "record"];
+const KEPT_VALUES: Record<string, string[]> = { record: ["sample"] };
+export const url_for_sentry = (url: string) => {
+  const i = url.indexOf("#");
+  if (i === -1 || i === url.length - 1) return url;
+  const parts: string[] = [];
+  new URLSearchParams(url.slice(i + 1)).forEach((value, name) => {
+    if (!HASH_NAMES.includes(name)) return;
+    parts.push(KEPT_VALUES[name]?.includes(value) ? `${name}=${value}` : name);
+  });
+  return url.slice(0, i) + (parts.length > 0 ? `#${parts.join("&")}` : "");
+};
+
 // The input device matters for touch bugs (iPad, pen), which are hard to
 // reproduce from a stack trace alone.
 export const device_context = () => {

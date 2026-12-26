@@ -8,6 +8,8 @@ import { TMenu } from "./TMenu";
 import { TStatusType } from "./TStatusType";
 import { TAnnotationRef } from "../utils/annotation_ref";
 
+export type TCloudSaveAction = "resume" | "create" | "copy";
+
 export const INITIAL_GLOBAL_STATE = {
   drawOrder: [] as TItemId[],
   itemStore: {} as { [id: string]: TItem },
@@ -16,6 +18,7 @@ export const INITIAL_GLOBAL_STATE = {
   trans_y: 0,
 
   dialog: "" as TDialog,
+  cloud_save_request: null as { ba: string; action: TCloudSaveAction } | null,
   menu: "" as TMenu,
   menu_anchor: null as TMenuAnchor,
 
@@ -81,6 +84,7 @@ export type TLineType =
   | "delete";
 type TEditingLineLabel = null | {
   target: TAnnotationRef;
+  initial_value: string;
   value: string;
 };
 

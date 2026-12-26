@@ -75,33 +75,47 @@ const make_meta = (
 // one prune at a time
 let pruning: Promise<void> = Promise.resolve();
 
-export const add_backup = (
+// Restoration needs to know whether it can rely on the copy. Background
+// saves log local storage failures and can continue to write to the cloud.
+export const add_backup = async (
   cloud_ba: string,
   doc: DocData,
-  now = Date.now()
-): Promise<void> => {
-  const json = JSON.stringify(doc);
-  const n_items = Object.keys(doc.itemStore ?? {}).length;
-  const p = local_db
-    .transaction("rw", local_db.backup, local_db.backup_meta, async () => {
-      const id = await local_db.backup.add({
+  now = Date.now(),
+  purpose?: "before_restore"
+): Promise<number | null> => {
+  try {
+    const json = JSON.stringify(doc);
+    const n_items = Object.keys(doc.itemStore ?? {}).length;
+    const before_restore = purpose === "before_restore";
+    const id = await local_db.transaction("rw", local_db.backup, local_db.backup_meta, async () => {
+      const key = await local_db.backup.add({
         cloud_ba,
         last_updated: doc.last_updated,
         json,
       });
       await local_db.backup_meta.add({
-        id,
+        id: key,
         cloud_ba,
         saved_at: now,
         size: json.length,
         n_items,
+        ...(before_restore ? { before_restore: true } : {}),
       });
-    })
-    .then(() => {
-      pruning = pruning.then(() => prune(cloud_ba, now)).catch(warn);
-      return pruning;
+      // If pruning fails, roll back the new undo marker and any deletions
+      // together. The previous undo copy must still be usable after a failure.
+      if (before_restore) await prune(cloud_ba, now);
+      return key;
     });
-  return p.catch(warn);
+    if (before_restore) return id;
+    // Report this prune's failure to its caller and still run the next one.
+    const prune_this_save = () => prune(cloud_ba, now);
+    pruning = pruning.then(prune_this_save, prune_this_save);
+    await pruning;
+    return id;
+  } catch (e) {
+    warn(e);
+    return null;
+  }
 };
 
 // to_make_local_backup can be turned off by a user script
@@ -141,8 +155,9 @@ export const list_backups = async (cloud_ba: string) => {
   return xs.sort((a, b) => b.saved_at - a.saved_at);
 };
 
-export const get_backup_doc = async (id: number): Promise<DocData | null> => {
+export const get_backup_doc = async (id: number, cloud_ba?: string): Promise<DocData | null> => {
   const x = await local_db.backup.get(id);
   if (x === undefined) return null;
+  if (cloud_ba !== undefined && x.cloud_ba !== cloud_ba) return null;
   return JSON.parse(x.json);
 };

@@ -71,7 +71,7 @@ describe("read subscription", () => {
 describe("save", () => {
   beforeEach(() => {
     setGlobal({ ...INITIAL_GLOBAL_STATE, cloud_ba: "ba1", last_updated: 5 });
-    note_server_version("ba1", 5);
+    note_server_version("ba1", { last_updated: 5 });
   });
 
   test("a rejected save is shown and backed up locally", async () => {

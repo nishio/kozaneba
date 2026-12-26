@@ -67,6 +67,27 @@ const receive = (annotations: TAnnotation[]) =>
 const labels = () => getGlobal().annotations.map((a) => a.label);
 
 describe("LineAnnot with two lines between the same kozane", () => {
+  test("showing a hidden line again does not reopen its editor or disable shortcuts", () => {
+    setup();
+    const itemStore = getGlobal().itemStore;
+    fireEvent.doubleClick(screen.getByTestId("line-label-hit-2-0"));
+    expect(screen.getByRole("textbox")).toHaveValue("second");
+    expect(getGlobal().disableHotKey).toBe(true);
+
+    act(() => {
+      setGlobal({ itemStore: { ...itemStore, B: kozane("B", 0, 0) } });
+    });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(getGlobal().disableHotKey).toBe(false);
+
+    act(() => {
+      setGlobal({ itemStore });
+    });
+    expect(screen.getByTestId("line-label-hit-2-0")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(getGlobal().disableHotKey).toBe(false);
+  });
+
   test("right click on the second one: the dialog follows it when an earlier line is removed", () => {
     setup();
     fireEvent.contextMenu(screen.getByTestId("line-label-hit-2-0"));
@@ -87,5 +108,32 @@ describe("LineAnnot with two lines between the same kozane", () => {
     fireEvent.change(editor, { target: { value: "edited" } });
     fireEvent.keyDown(screen.getByDisplayValue("edited"), { key: "Enter" });
     expect(labels()).toEqual(["first", "edited"]);
+  });
+
+  test.each([
+    { value: "second", expected: "remote", changed: false },
+    { value: "local", expected: "local", changed: true },
+  ])("after a remote rename, confirming '$value' leaves '$expected' on the line", ({
+    value, expected, changed,
+  }) => {
+    setup();
+    fireEvent.doubleClick(screen.getByTestId("line-label-hit-2-0"));
+    const editor = screen.getByDisplayValue("second");
+    fireEvent.change(editor, { target: { value: "in progress" } });
+    fireEvent.change(editor, { target: { value } });
+    receive([pq, first, { ...second, label: "remote" }]);
+    expect(editor).toHaveValue(value);
+
+    fireEvent.keyDown(editor, { key: "Enter" });
+    expect(labels()).toEqual(["pq", "first", expected]);
+    expect(getGlobal().is_local_change).toBe(changed);
+  });
+
+  test("a carriage return in the original label opens the multi-line dialog", () => {
+    setup();
+    receive([pq, first, { ...second, label: "one\rtwo" }]);
+    fireEvent.doubleClick(screen.getByTestId("line-label-hit-2-0"));
+    expect(getGlobal().dialog).toBe("EditAnnotation");
+    expect(getGlobal().editing_line_label).toBeNull();
   });
 });

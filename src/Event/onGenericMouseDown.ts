@@ -32,10 +32,11 @@ export const onGenericMouseDown = <T extends HTMLElement>(
   }
 
   dev_log(`onGenericMouseDown id:${value.id}`);
-  if (getGlobal().is_selected) {
-    reset_selection();
-    // if is_selected is true, then we should not start dragging
-    // because reset_selection trigger rerendering and it breaks fast_drag_manager
+  const g = getGlobal();
+  if (g.is_selected) {
+    // Clear the selection at the outermost item so no enclosing group starts
+    // dragging on this same press. Let the press reach the canvas as usual.
+    if (g.drawOrder.includes(value.id)) reset_selection();
     return;
   }
   set_target(event);
