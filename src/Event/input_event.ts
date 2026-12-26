@@ -7,6 +7,12 @@ export type TInputEvent<T extends Element = HTMLDivElement> =
   | React.PointerEvent<T>
   | React.TouchEvent<T>;
 
+export const uses_touch_slop = (event: TInputEvent<Element>) =>
+  "pointerType" in event && Boolean(event.pointerType) && event.pointerType !== "mouse";
+
+// A touch or pen can jitter this far, in screen pixels, before it starts a drag.
+export const within_touch_slop = (dx: number, dy: number) => Math.hypot(dx, dy) < 8;
+
 const COMPAT_MOUSE_EVENT_WINDOW_MS = 700;
 let last_pointer_event_at = 0;
 

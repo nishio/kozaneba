@@ -1,0 +1,9 @@
+name = "saveswitch"
+defaultTargets = ["SaveSwitch", "check"]
+
+[[lean_lib]]
+name = "SaveSwitch"
+
+[[lean_exe]]
+name = "check"
+root = "Main"

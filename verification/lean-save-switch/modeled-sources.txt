@@ -1,0 +1,23 @@
+# モデルに写したコードのファイルと、写した版の blob（git hash-object）。path blob 版
+src/Cloud/save.ts 3df3b5999122a9ed3a1ed4fa2660cea6b8fd9bb0 3ffb7b1（修正前、Cfg.fix = false）
+src/Cloud/save.ts e68cb787c6d21026c4d220462a96040c15509545 7149548（修正後、#159 の merge、Cfg.fix = true）
+src/Cloud/sync_version.ts 48e8bdd0e37b24aa9e1b5dd6156baac1ff4c8d0e 3ffb7b1（修正前、Cfg.fix = false）
+src/Cloud/sync_version.ts 914e7775c2bdb23fdd37fa025b56ab42060afaaa 7149548（修正後、#159 の merge、Cfg.fix = true）
+src/Cloud/set_up_read_subscription.tsx 43b75714dd76c64f63c446d255f90179c3bf86e2 3ffb7b1（修正前、Cfg.fix = false）
+src/Cloud/set_up_read_subscription.tsx 383d9e8b0423538ee602ebded0996413a6c25bcc 7149548（修正後、#159 の merge、Cfg.fix = true）
+src/Cloud/save_new.ts 211aa73393ad50131c8f93565a9999a457068364 3ffb7b1（修正前、Cfg.fix = false）
+src/Cloud/save_new.ts e610a2d8d9c945a02e529bd194d51508c45b1a82 7149548（修正後、#159 の merge、Cfg.fix = true）
+src/Cloud/initial_save.ts 8c26748a9ded85653cd30fb6636e67f4232da9df 3ffb7b1（修正前、Cfg.fix = false）
+src/Cloud/initial_save.ts 0f37fb0c96fd0fddaceb2701a54fe11b8876f4b6 7149548（修正後、#159 の merge、Cfg.fix = true）
+src/utils/make_copy.ts 16c864e59bec35446fff42f04a035540c02a9814 3ffb7b1（修正前、Cfg.fix = false）
+src/utils/make_copy.ts bb66300cb77b6ef56f3efe53caea0a383676b875 7149548（修正後、#159 の merge、Cfg.fix = true）
+src/Cloud/not_login_then_show_dialog.ts 44fef4199bd7fccf297731fedb057b756d628aac 3ffb7b1（修正前、Cfg.fix = false）
+src/Cloud/not_login_then_show_dialog.ts 6b5b75ba210cecf3f46b32921bcd2d5520bdee05 7149548（修正後、#159 の merge、Cfg.fix = true）
+src/Dialog/CloudSaveDialog.tsx ea480903cab75734a21762b7e6dce6507ae70479 3ffb7b1（修正前、Cfg.fix = false）
+src/Dialog/CloudSaveDialog.tsx f2ee89230488f9b32144fa55cb227665604c9006 7149548（修正後、#159 の merge、Cfg.fix = true）
+src/App/LocalChangeWatcher.tsx 0fb9ccd7c12c8ea7e1220e54e2aea5052377d2c7 3ffb7b1（修正前、Cfg.fix = false）
+src/App/LocalChangeWatcher.tsx 0fb9ccd7c12c8ea7e1220e54e2aea5052377d2c7 7149548（修正後、#159 の merge、Cfg.fix = true）
+src/utils/mark_local_changed.ts 36dde8939e56baba98bd9733be4be503ea6f900f 3ffb7b1（修正前、Cfg.fix = false）
+src/utils/mark_local_changed.ts ae48143848b5b7e87a58fe1519b9cc28fe1a2f0e 7149548（修正後、#159 の merge、Cfg.fix = true）
+src/utils/can_write.tsx 79f9bc352d34cdf1ce6e6f27220be82961e6d759 3ffb7b1（修正前、Cfg.fix = false）
+src/utils/can_write.tsx 79f9bc352d34cdf1ce6e6f27220be82961e6d759 7149548（修正後、#159 の merge、Cfg.fix = true）

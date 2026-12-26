@@ -2,18 +2,40 @@ import { convert_bounding_box_screen_to_world } from "../dimension/convert_bound
 import { get_item_bounding_box } from "../dimension/get_bounding_box";
 import { isOverlap } from "../dimension/isOverlap";
 import { selection_range_to_bounding_box } from "../dimension/selection_range_to_bounding_box";
+import { TRect } from "../dimension/TRect";
+import { TScreenCoord } from "../dimension/world_to_screen";
 import { TItemId } from "../Global/TItemId";
 import { updateGlobal } from "../Global/updateGlobal";
 import { get_client_pos } from "./get_client_pos";
-import { TInputEvent } from "./input_event";
+import { TInputEvent, uses_touch_slop, within_touch_slop } from "./input_event";
+
+let pending_touch_tap = false;
+
+export function start_selecting(event: TInputEvent<HTMLDivElement>) {
+  const [x, y] = get_client_pos(event);
+  pending_touch_tap = uses_touch_slop(event);
+  updateGlobal((g) => {
+    if (g.selected_items.length > 0) g.selected_items = [];
+    g.selectionRange = { left: x, top: y, width: 0, height: 0 };
+    g.mouseState = "selecting";
+  });
+}
+
+export function resize_selection(range: TRect, [x, y]: TScreenCoord) {
+  const width = x - range.left;
+  const height = y - range.top;
+  if (pending_touch_tap && within_touch_slop(width, height)) return;
+  // After the drag begins the user can shrink the range back to any size.
+  pending_touch_tap = false;
+  range.width = width;
+  range.height = height;
+}
 
 export function finish_selecting(
   event: TInputEvent<HTMLDivElement>
 ) {
-  const [x, y] = get_client_pos(event);
   updateGlobal((g) => {
-    g.selectionRange.width = x - g.selectionRange.left;
-    g.selectionRange.height = y - g.selectionRange.top;
+    resize_selection(g.selectionRange, get_client_pos(event));
 
     if (g.selectionRange.width === 0 && g.selectionRange.height === 0) {
       // not selected

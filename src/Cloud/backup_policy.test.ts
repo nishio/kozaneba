@@ -89,6 +89,17 @@ describe("select_over_cap", () => {
     expect(select_over_cap(metas, 1000)).toEqual([1, 3]);
   });
 
+  test("protects the last save of each Ba when reclaiming space across boards", () => {
+    const metas = [
+      meta(1, NOW, "a"),
+      meta(2, NOW - MIN, "a"),
+      meta(3, NOW - 2 * MIN, "a"),
+      meta(4, NOW, "b"),
+    ];
+    // a keeps its newest timestamp (1) and its last save (3) even after b saves.
+    expect(select_over_cap(metas, 300)).toEqual([2]);
+  });
+
   test("does nothing under the cap", () => {
     expect(select_over_cap([meta(1, NOW, "a", 10), meta(2, NOW, "b", 10)], 100)).toEqual([]);
   });

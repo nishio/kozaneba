@@ -5,7 +5,7 @@ import { vi } from "vitest";
 import { INITIAL_GLOBAL_STATE } from "../Global/initializeGlobalState";
 import { TGroupItem } from "../Global/TGroupItem";
 import { TItemId } from "../Global/TItemId";
-import { TWorldCoord } from "../dimension/world_to_screen";
+import { TWorldCoord, world_to_screen } from "../dimension/world_to_screen";
 
 // Regressions for the #61 blockers found in the 2026-10-27 audit
 // (out_verify_code.md §5-8), driven through the real pointer handlers with
@@ -153,3 +153,21 @@ test("§8: a touch that moves past the slop is a drag", () => {
   expect(g.itemStore.K!.position[0]).toBeGreaterThan(0);
   expect(g.menu).toBe("");
 });
+
+test.each([
+  { pointer: "pen", moveX: 2, upX: 3, selected: false },
+  { pointer: "touch", moveX: 0, upX: 8, selected: true },
+  { pointer: "touch", moveX: 8, upX: 2, selected: true },
+  { pointer: "mouse", moveX: 1, upX: 1, selected: true },
+])("a $pointer range moving $moveX px and ending $upX px from the press: selected=$selected",
+  ({ pointer, moveX, upX, selected }) => {
+    setGlobal({ scale: 3 });
+    const [x, y] = world_to_screen(world(0, 0)); // center of K
+    const at = (dx: number) => ({ ...touch(canvas, 1, x + dx, y), pointerType: pointer });
+    onCanvasMouseDown(at(0));
+    onCanvasMouseMove(at(moveX));
+    onCanvasMouseUp(at(upX));
+    expect(getGlobal().selected_items).toEqual(selected ? ["K"] : []);
+    expect(getGlobal().selectionRange.width).toBe(selected ? upX : 0);
+  }
+);

@@ -18,6 +18,12 @@ Kozaneba is a digital stationery tool that helps you organize your thoughts. It 
 - クラウド自動保存機能
 - Scrapboxからのインポート
 
+## 同時編集の想定 / Concurrent editing
+
+現状の同時編集は、1人の人がタブレットとPCの両方で同じ場を開いて見るような使い方を想定したもので、複数の人が同じ場を同時に編集することは想定していません。
+
+Concurrent editing currently assumes one person viewing the same Ba on more than one device, such as a tablet and a PC. Simultaneous editing of the same Ba by several people is not assumed.
+
 ## 開発環境のセットアップ / Development Setup
 
 ### 必要条件 / Requirements

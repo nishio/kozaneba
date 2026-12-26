@@ -9,7 +9,7 @@ import { not_login_then_show_dialog } from "../Cloud/not_login_then_show_dialog"
 import { get_user_id } from "../Cloud/get_user_id";
 
 export const make_copy = () => {
-  if (not_login_then_show_dialog()) return;
+  if (not_login_then_show_dialog("copy")) return;
   set_status("uploading");
   show_dialog("Loading");
   stop_current_subscription();

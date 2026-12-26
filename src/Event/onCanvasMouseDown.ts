@@ -3,6 +3,7 @@ import { screen_to_world, TScreenCoord } from "../dimension/world_to_screen";
 import { updateGlobal } from "../Global/updateGlobal";
 import { dev_log } from "../utils/dev";
 import { capture_pointer_on_canvas } from "./fast_drag_manager";
+import { start_selecting } from "./finish_selecting";
 import {
   get_button,
   get_client_pos,
@@ -35,9 +36,9 @@ export const onCanvasMouseDown = (
   if (!is_on_line_hit(event)) {
     capture_pointer_on_canvas(event);
   }
-  const [x, y] = get_client_pos(event);
   dev_log("onCanvasMouseDown", get_button(event));
   if (get_button(event) === 1 /* middle mouse button */) {
+    const [x, y] = get_client_pos(event);
     updateGlobal((g) => {
       dev_log("middle mouse button");
       if (g.selected_items.length > 0) {
@@ -51,15 +52,6 @@ export const onCanvasMouseDown = (
       g.dragstart_position = screen_to_world([x, y] as TScreenCoord);
     });
   } else {
-    updateGlobal((g) => {
-      if (g.selected_items.length > 0) {
-        g.selected_items = [];
-      }
-      g.selectionRange.left = x;
-      g.selectionRange.top = y;
-      g.selectionRange.width = 0;
-      g.selectionRange.height = 0;
-      g.mouseState = "selecting";
-    });
+    start_selecting(event);
   }
 };

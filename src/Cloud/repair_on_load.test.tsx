@@ -11,6 +11,7 @@ import { expectWellFormed } from "../utils/expect_well_formed";
 import { LocalDraftKeeper } from "../App/LocalDraftKeeper";
 import { try_to_import_json } from "../utils/JSON/try_to_import_json";
 import { read_doc } from "./FirestoreIO";
+import { begin_write, end_write } from "./sync_version";
 import { restore_backup } from "./restore_backup";
 import { set_up_read_subscription } from "./set_up_read_subscription";
 
@@ -41,7 +42,7 @@ vi.mock("../initSentry", () => ({ Sentry: fake.sentry }));
 vi.mock("../utils/fit_to_contents", () => ({ fit_to_contents: () => ({}) }));
 vi.mock("./backup_store", () => ({
   get_backup_doc: async () => fake.state.backup,
-  add_backup: async () => {},
+  add_backup: async () => 2,
   backup_if_enabled: () => {},
 }));
 
@@ -194,13 +195,16 @@ describe("a doc from Firestore", () => {
   });
 
   test("a broken snapshot that is not adopted is not reported", () => {
-    // this tab already has the version (e.g. the ack of its own save)
-    setGlobal(local_state({ cloud_ba: "ba2", last_updated: 200 }));
+    // An older own write is acknowledged after the next local edit.
+    setGlobal(local_state({ cloud_ba: "ba2", last_updated: 201 }));
+    const sent = broken_doc(200);
+    begin_write("ba2", sent);
     set_up_read_subscription("ba2");
     fake.state.listener!({
       data: () => broken_doc(200),
       metadata: { hasPendingWrites: false },
     });
+    end_write("ba2", sent, true);
     expect(getGlobal().drawOrder).toEqual(["k0"]);
     expect(fake.sentry.captureMessage).not.toHaveBeenCalled();
   });
@@ -332,9 +336,133 @@ describe("pasted Kozaneba JSON", () => {
       itemStore: { k1: kozane("k1"), k0: kozane("k0") },
       annotation: [null],
     });
+    const before = getGlobal();
     expect(try_to_import_json(with_null_line)).toBe(false);
+    expect(getGlobal().itemStore).toEqual(before.itemStore);
+    expect(getGlobal().drawOrder).toEqual(before.drawOrder);
+    expect(getGlobal().annotations).toEqual(before.annotations);
     expect(alert).toHaveBeenCalledTimes(2);
     alert.mockRestore();
+  });
+
+  test("v4 pastes a line between the copies without overwriting an existing item", () => {
+    setGlobal(local_state({ trans_x: 12, trans_y: -24 }));
+    const line = {
+      type: "line",
+      items: ["k0", "k1"],
+      heads: ["none", "arrow"],
+      is_doubled: false,
+      custom: {},
+    };
+    const json = JSON.stringify({
+      format: "Kozaneba",
+      version: 4,
+      drawOrder: ["k0", "k1"],
+      itemStore: {
+        k0: { ...kozane("k0"), text: "pasted k0", position: [-20, 30] },
+        k1: { ...kozane("k1"), position: [80, 70] },
+      },
+      annotation: [line],
+    });
+
+    expect(try_to_import_json(json)).toBe(true);
+    const g = getGlobal();
+    expect(g.itemStore.k0?.text).toBe("text of k0");
+    expect(g.drawOrder[0]).toBe("k0");
+    const pastedGroup = g.itemStore[g.drawOrder[1]!];
+    if (pastedGroup?.type !== "group") throw new Error("expected pasted group");
+    expect(pastedGroup.position).toEqual([-12, 24]);
+    const [copy, other] = pastedGroup.items;
+    expect(copy).not.toBe("k0");
+    expect(g.itemStore[copy!]?.text).toBe("pasted k0");
+    expect(g.itemStore[other!]?.text).toBe("text of k1");
+    expect(g.itemStore[copy!]?.position).toEqual([-50, -20]);
+    expect(g.itemStore[other!]?.position).toEqual([50, 20]);
+    expect(g.annotations).toEqual([{ ...line, items: [copy, other] }]);
+    expectWellFormed(g);
+  });
+
+  test.each([
+    { name: "a missing endpoint", endpoints: ["k1", "missing"] },
+    { name: "no endpoints", endpoints: [] },
+  ])(
+    "v4 rejects a line with $name without changing the board",
+    ({ endpoints }) => {
+      const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+      setGlobal(local_state());
+      const before = getGlobal();
+      const json = JSON.stringify({
+        format: "Kozaneba",
+        version: 4,
+        drawOrder: ["k1"],
+        itemStore: { k1: kozane("k1") },
+        annotation: [
+          {
+            type: "line",
+            items: endpoints,
+            heads: endpoints.map(() => "none"),
+            is_doubled: false,
+            custom: {},
+          },
+        ],
+      });
+
+      const imported = try_to_import_json(json);
+      alert.mockRestore();
+      expect(imported).toBe(false);
+      expect(getGlobal().itemStore).toEqual(before.itemStore);
+      expect(getGlobal().drawOrder).toEqual(before.drawOrder);
+      expect(getGlobal().annotations).toEqual(before.annotations);
+    }
+  );
+
+  test("v4 leaves the board unchanged if the pasted group cannot be positioned", () => {
+    setGlobal(local_state());
+    const before = getGlobal();
+    const json = JSON.stringify({
+      format: "Kozaneba",
+      version: 4,
+      drawOrder: [""],
+      itemStore: { "": kozane("") },
+    });
+
+    expect(try_to_import_json(json)).toBe(false);
+    expect(getGlobal().itemStore).toEqual(before.itemStore);
+    expect(getGlobal().drawOrder).toEqual(before.drawOrder);
+    expect(getGlobal().annotations).toEqual(before.annotations);
+  });
+
+  test("v4 avoids generated ids already used on the board or in the paste", () => {
+    const firstGeneratedId = 4_000_000_000_000;
+    const existing = String(firstGeneratedId);
+    const incoming = String(firstGeneratedId + 1);
+    const incomingAfterCopy = String(firstGeneratedId + 3);
+    setGlobal({
+      ...local_state(),
+      itemStore: { k0: kozane("k0"), [existing]: kozane(existing) },
+      drawOrder: ["k0", existing],
+      fix_timestamp_for_test: firstGeneratedId,
+    } as unknown as State);
+    const json = JSON.stringify({
+      format: "Kozaneba",
+      version: 4,
+      drawOrder: ["k0", incoming, incomingAfterCopy],
+      itemStore: {
+        k0: { ...kozane("k0"), text: "pasted k0" },
+        [incoming]: kozane(incoming),
+        [incomingAfterCopy]: kozane(incomingAfterCopy),
+      },
+    });
+
+    expect(try_to_import_json(json)).toBe(true);
+    const g = getGlobal();
+    expect(g.itemStore[existing]?.text).toBe(`text of ${existing}`);
+    const pastedGroup = g.itemStore[g.drawOrder[2]!];
+    if (pastedGroup?.type !== "group") throw new Error("expected pasted group");
+    const [copy, ...other] = pastedGroup.items;
+    expect(g.itemStore[copy!]?.text).toBe("pasted k0");
+    expect(other).toEqual([incoming, incomingAfterCopy]);
+    expectWellFormed(g);
   });
 
   test("v3 with a cycle is imported well-formed", () => {

@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { getGlobal, setGlobal } from "reactn";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Edit } from "../App/Edit";
+import { initial_save } from "./initial_save";
 import { INITIAL_GLOBAL_STATE } from "../Global/initializeGlobalState";
 import { mark_local_changed } from "../utils/mark_local_changed";
 import { constants } from "../API/constants";
@@ -522,6 +523,55 @@ describe("unsaved edits keep their mark", () => {
       await flush();
       expect(getGlobal().itemStore["k3"]).toMatchObject({ text: "written before signing in" });
       expect(screen.getByTestId("save-conflict")).toBeInTheDocument();
+    });
+
+    test("signing in from the save dialog keeps saving into this Ba, not into a new one", async () => {
+      // A link to an anyone_writable Ba, opened without an account: the first
+      // edit shows the save dialog, and the user continues as anonymous.
+      const auth = fake.auth as unknown as { signInAnonymously: () => Promise<void> };
+      auth.signInAnonymously = async () => {
+        fake.auth.currentUser = { uid: "anon", displayName: null as never };
+        setGlobal({ user: { uid: "anon" } as never }); // onAuthStateChanged
+      };
+      await open_ba1(); // Edit renders the dialogs, CloudSaveDialog among them
+      await edit("k3", "written before signing in");
+      await flush();
+      expect(getGlobal().dialog).toBe("CloudSave");
+
+      await userEvent.click(screen.getByTestId("continue-as-anonymous-user"));
+      await flush();
+
+      expect(fs.added).toEqual([]); // no new Ba
+      expect(getGlobal().cloud_ba).toBe("ba1");
+      expect(window.location.hash).toBe("#edit=ba1");
+      expect(server().itemStore["k3"]).toMatchObject({ text: "written before signing in" });
+      expect((fs.docs.get("ba1") as { writers: string[] }).writers).toEqual(["me", "anon"]);
+
+      await edit("k4", "written after signing in");
+      await flush();
+      expect(server().itemStore["k4"]).toMatchObject({ text: "written after signing in" });
+    });
+
+    test("signing in from the save dialog on a view-only Ba still saves it as a new Ba", async () => {
+      // "Enable Cloud Auto-Save" on a Ba the user cannot write makes a Ba of their own.
+      fs.docs.set("ba1", { ...ba_v1(), anyone_writable: false });
+      const auth = fake.auth as unknown as { signInAnonymously: () => Promise<void> };
+      auth.signInAnonymously = async () => {
+        fake.auth.currentUser = { uid: "anon", displayName: null as never };
+        setGlobal({ user: { uid: "anon" } as never });
+      };
+      await open_ba1();
+      await act(async () => {
+        initial_save();
+      });
+      expect(getGlobal().dialog).toBe("CloudSave");
+
+      await userEvent.click(screen.getByTestId("continue-as-anonymous-user"));
+      await flush();
+
+      expect(fs.added.map((d) => d.writers)).toEqual([["anon"]]);
+      expect(getGlobal().cloud_ba).toBe("copy1");
+      expect((fs.docs.get("ba1") as { writers: string[] }).writers).toEqual(["me"]);
     });
 
     test("the edit is saved once signed in", async () => {

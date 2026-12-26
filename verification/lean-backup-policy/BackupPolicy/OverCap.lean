@@ -10,7 +10,7 @@ for (const m of oldest_first) {
 }
 ```
 
-`prot` は「その場のいちばん新しい backup」か。`total` は今の総量。
+`prot` は上限で守る backup か。`total` は今の総量。
 -/
 namespace BP
 
@@ -19,7 +19,12 @@ structure Meta where
   ba : Nat
   t : Int      -- saved_at
   size : Nat
+  beforeRestore : Bool := false  -- 復元直前の控え。旧データは false。
 deriving Repr, DecidableEq, BEq, Inhabited
+
+/-- 各場で最後に取った backup の id。主キーは追加する順に増える。 -/
+def lastTakenIds {α β : Type} [BEq β] (ms : List α) (board : α → β) (id : α → Nat) : List Nat :=
+  (ms.filter fun m => ms.all fun n => board m != board n || id n ≤ id m).map id
 
 def overCapGo (prot : Meta → Bool) (cap : Int) : Int → List Meta → List Meta
   | _, [] => []
@@ -33,7 +38,7 @@ def sizeSum (ms : List Meta) : Int := (ms.map (fun m => (m.size : Int))).sum
 section
 variable (prot : Meta → Bool) (cap : Int)
 
-/-- 守るもの（その場のいちばん新しい backup）は消さない。 -/
+/-- 守るものは消さない。 -/
 theorem overCapGo_not_prot : ∀ (total : Int) (ms : List Meta),
     ∀ m ∈ overCapGo prot cap total ms, prot m = false
   | _, [] => by simp [overCapGo]
@@ -64,8 +69,7 @@ theorem overCapGo_prefix : ∀ (total : Int) (ms : List Meta),
         simp only [hp', List.filter_cons, Bool.not_false, ite_true]
         exact (List.prefix_cons_inj x).mpr (overCapGo_prefix _ ms)
 
-/-- 消した後の総量が上限を越えているなら、守らないものはすべて消している。
-つまり、上限を越えたまま残るのは、各場のいちばん新しい backup だけのとき。 -/
+/-- 消した後の総量が上限を越えているなら、守らないものはすべて消している。 -/
 theorem overCapGo_under_cap : ∀ (total : Int) (ms : List Meta),
     total - sizeSum (overCapGo prot cap total ms) > cap →
     ∀ m ∈ ms, prot m = false → m ∈ overCapGo prot cap total ms

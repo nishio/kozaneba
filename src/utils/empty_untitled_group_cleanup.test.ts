@@ -1,6 +1,7 @@
 import { getGlobal, setGlobal } from "reactn";
 import { State } from "reactn/default";
 import { vi } from "vitest";
+import { add_arrow } from "../API/add_arrow";
 import { INITIAL_GLOBAL_STATE } from "../Global/initializeGlobalState";
 import { TAnnotation } from "../Global/TAnnotation";
 import { TGroupItem } from "../Global/TGroupItem";
@@ -234,6 +235,30 @@ describe("deleting the last item of an untitled group", () => {
     expect(state.itemStore.G).toBeUndefined();
     expect(state.itemStore.K).toBeUndefined();
     expect(state.drawOrder).toEqual(["X"]);
+    expectWellFormed(state);
+  });
+
+  test("deleting a group removes every occurrence of its endpoint and the matching heads", () => {
+    setup(["G", "B", "C"], [group("G", [], "title"), kozane("B"), kozane("C")]);
+    add_arrow(
+      ["G", "B", "G", "C"].map(id),
+      ["arrow", "none", "none", "arrow"],
+      false,
+      undefined,
+      "relation",
+    );
+    add_arrow(["G", "G", "B"].map(id), ["none", "arrow", "arrow"]);
+
+    delete_item_from_world(id("G"));
+
+    const state = getGlobal();
+    expect(state.drawOrder).toEqual(["B", "C"]);
+    expect(state.annotations).toHaveLength(1);
+    expect(state.annotations[0]).toMatchObject({
+      items: ["B", "C"],
+      heads: ["none", "arrow"],
+      label: "relation",
+    });
     expectWellFormed(state);
   });
 
