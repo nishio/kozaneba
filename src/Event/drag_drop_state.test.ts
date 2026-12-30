@@ -177,3 +177,51 @@ describe("drag/drop state transitions", () => {
     expect(absolutePosition(id("B"), state)).toEqual(world(140, 120));
   });
 });
+
+describe("drag/drop save notifications", () => {
+  test.each([
+    {
+      name: "one note onto the board",
+      dragTarget: id("A"),
+      drop: () => drag_drop_item(getGlobal(), world(200, 100), id("A")),
+    },
+    {
+      name: "one note into a group",
+      dragTarget: id("A"),
+      drop: () => drag_drop_item_into_group(id("G"), world(120, 100), id("A")),
+    },
+    {
+      name: "multiple notes onto the board",
+      dragTarget: "selection" as const,
+      drop: () => drag_drop_selection(world(100, 100)),
+    },
+    {
+      name: "multiple notes into a group",
+      dragTarget: "selection" as const,
+      drop: () => drag_drop_selection_into_group(id("G"), world(100, 100)),
+    },
+  ])("marks a local change after dropping $name", ({ dragTarget, drop }) => {
+    const isSelection = dragTarget === "selection";
+    resetGlobal({
+      drawOrder: [id("G"), id("A"), id("B")],
+      itemStore: {
+        G: group("G", world(100, 100), ["C"]),
+        A: kozane("A", world(0, 0)),
+        B: kozane("B", world(0, 200)),
+        C: kozane("C", world(0, 0)),
+      },
+      drag_target: dragTarget,
+      selected_items: isSelection ? [id("A"), id("B")] : [],
+      is_selected: isSelection,
+    });
+    const { is_local_change: wasChanged, last_updated: previousVersion } =
+      getGlobal();
+    expect(wasChanged).toBe(false);
+
+    drop();
+
+    const { is_local_change, last_updated } = getGlobal();
+    expect(is_local_change).toBe(true);
+    expect(last_updated).toBeGreaterThan(previousVersion);
+  });
+});
